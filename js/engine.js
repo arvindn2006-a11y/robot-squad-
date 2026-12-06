@@ -1,0 +1,1266 @@
+window.RobotSquad = window.RobotSquad || {};
+
+window.RobotSquad.Engine = (() => {
+  const { Audio, ROBOT_CLASSES, ENEMY_TYPES, LEVELS, SaveManager, Entities, LevelBuilder } = window.RobotSquad;
+
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+
+  let state = 'menu'; // 'menu' | 'playing' | 'paused' | 'ended'
+  let currentLevel = null;
+  let rafId = null;
+  let lastTime = 0;
+
+  // World & Camera
+  let worldW = 1600;
+  let worldH = 1100;
+  const cam = { x: 0, y: 0, shake: 0 };
+
+  // Entities
+  let squad = [];
+  let activeIdx = 0;
+  let enemies = [];
+  let projectiles = [];
+  let pickups = [];
+  let particles = [];
+  let floatTexts = [];
+  let obstacles = [];
+  let structures = []; // cages, spawners, hq
+  let core = null;
+
+  // Level state
+  let waveIndex = 0;
+  let spawnQueue = [];
+  let spawnTimer = 0;
+  let surviveTimer = 0;
+  let ambushSpawnTimer = 0;
+  let elapsed = 0;
+  let kills = 0;
+  let runCoins = 0;
+  let runMats = 0;
+  let totalEnemiesTarget = 0;
+  let bossRef = null;
+  let bannerTimeout = null;
+
+  // Input
+  const keys = {};
+  const mouse = { x: 0, y: 0, down: false, worldX: 0, worldY: 0 };
+  const touch = { active: false, dx: 0, dy: 0, firing: false };
+
+  let onLevelEndCallback = null;
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function showBanner(msg, duration = 2400) {
+    const el = document.getElementById('hud-banner');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(bannerTimeout);
+    bannerTimeout = setTimeout(() => el.classList.add('hidden'), duration);
+  }
+
+  function addParticle(x, y, color, speed = 120, life = 0.4, size = 3) {
+    const a = Math.random() * Math.PI * 2;
+    const s = (0.3 + Math.random() * 0.7) * speed;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s,
+      color,
+      life,
+      maxLife: life,
+      size
+    });
+  }
+
+  function explode(x, y, color = '#ff2a55', count = 16, speed = 190) {
+    for (let i = 0; i < count; i++) {
+      addParticle(x, y, color, speed, 0.35 + Math.random() * 0.25, 2.5 + Math.random() * 3);
+    }
+  }
+
+  function addFloatText(x, y, text, color = '#ffffff') {
+    floatTexts.push({ x, y, text, color, life: 0.75, maxLife: 0.75 });
+  }
+
+  function createSquadUnit(botId, x, y) {
+    const stats = SaveManager.getBotStats(botId);
+    return {
+      ...stats,
+      hp: stats.maxHp,
+      energy: stats.maxEnergy,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      fireCd: 0,
+      specialCd: 0,
+      shieldTimer: 0,
+      boostTimer: 0,
+      hitFlash: 0,
+      isEnemy: false,
+      dead: false
+    };
+  }
+
+  function spawnEnemy(typeId, x, y) {
+    const tpl = ENEMY_TYPES[typeId];
+    if (!tpl) return null;
+    // Slight difficulty scaling for later levels
+    const scale = 1 + (currentLevel.id - 1) * 0.04;
+    const enemy = {
+      ...tpl,
+      maxHp: Math.round(tpl.hp * scale),
+      hp: Math.round(tpl.hp * scale),
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      fireCd: 0.4 + Math.random() * 0.6,
+      specialCd: 3.5,
+      hitFlash: 0,
+      stunTimer: 0,
+      isEnemy: true,
+      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2',
+      phase: 1
+    };
+    enemies.push(enemy);
+    if (enemy.isBoss) {
+      bossRef = enemy;
+      Audio.bossAlert();
+      showBanner(`WARNING: ${enemy.name} DETECTED`, 3000);
+    }
+    return enemy;
+  }
+
+  function startLevel(levelId, onEnd) {
+    onLevelEndCallback = onEnd;
+    currentLevel = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
+    worldW = currentLevel.width;
+    worldH = currentLevel.height;
+
+    enemies = [];
+    projectiles = [];
+    pickups = [];
+    particles = [];
+    floatTexts = [];
+    structures = [];
+    core = null;
+    bossRef = null;
+
+    waveIndex = 0;
+    spawnQueue = [];
+    spawnTimer = 0;
+    surviveTimer = currentLevel.surviveTime || 0;
+    ambushSpawnTimer = 1.0;
+    elapsed = 0;
+    kills = 0;
+    runCoins = 0;
+    runMats = 0;
+    totalEnemiesTarget = 0;
+
+    obstacles = LevelBuilder.generateObstacles(currentLevel);
+
+    // Spawn player squad
+    const save = SaveManager.get();
+    const deployed = (save.deployedBots && save.deployedBots.length) ? save.deployedBots : ['commander', 'assault'];
+    const startX = currentLevel.type === 'defend' ? worldW * 0.5 : 180;
+    const startY = currentLevel.type === 'defend' ? worldH * 0.5 + 95 : worldH * 0.5;
+    squad = deployed.map((id, idx) => createSquadUnit(id, startX + (idx % 2) * 44, startY + Math.floor(idx / 2) * 44));
+    activeIdx = 0;
+
+    // Setup level-specific objectives
+    if (currentLevel.type === 'eliminate' || currentLevel.type === 'waves') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      totalEnemiesTarget = currentLevel.waves.reduce((acc, w) => acc + LevelBuilder.expandWaveList(w).length, 0);
+    } else if (currentLevel.type === 'defend') {
+      core = { x: worldW * 0.5, y: worldH * 0.5, radius: 34, hp: currentLevel.coreHp, maxHp: currentLevel.coreHp };
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+    } else if (currentLevel.type === 'rescue') {
+      const cageSpots = [
+        { x: worldW * 0.48, y: worldH * 0.2 },
+        { x: worldW * 0.78, y: worldH * 0.5 },
+        { x: worldW * 0.52, y: worldH * 0.82 }
+      ];
+      const rescueClasses = ['shield', 'medic', 'sniper'];
+      for (let i = 0; i < currentLevel.cageCount; i++) {
+        const sp = cageSpots[i % cageSpots.length];
+        structures.push({
+          kind: 'cage',
+          x: sp.x,
+          y: sp.y,
+          radius: 26,
+          hp: 180,
+          maxHp: 180,
+          rescueBot: rescueClasses[i % rescueClasses.length]
+        });
+      }
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'factory') {
+      const spots = [
+        { x: worldW * 0.42, y: worldH * 0.22 },
+        { x: worldW * 0.78, y: worldH * 0.25 },
+        { x: worldW * 0.78, y: worldH * 0.78 },
+        { x: worldW * 0.42, y: worldH * 0.78 }
+      ];
+      for (let i = 0; i < currentLevel.spawnerCount; i++) {
+        structures.push({
+          kind: 'spawner',
+          x: spots[i].x,
+          y: spots[i].y,
+          radius: 30,
+          hp: 260,
+          maxHp: 260,
+          spawnCd: 3.5 + i * 1.1
+        });
+      }
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'hq') {
+      structures.push({
+        kind: 'hq',
+        x: worldW - 230,
+        y: worldH * 0.5,
+        radius: 48,
+        hp: currentLevel.hqHp,
+        maxHp: currentLevel.hqHp
+      });
+      // Place defense turrets around HQ
+      spawnEnemy('turret', worldW - 360, worldH * 0.5 - 140);
+      spawnEnemy('turret', worldW - 360, worldH * 0.5 + 140);
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'boss') {
+      spawnEnemy(currentLevel.bossType, worldW - 260, worldH * 0.5);
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    }
+
+    // Center camera immediately
+    const active = squad[activeIdx];
+    cam.x = active.x - canvas.width / 2;
+    cam.y = active.y - canvas.height / 2;
+
+    state = 'playing';
+    renderSquadHUD();
+    showBanner(`SECTOR ${currentLevel.id}: ${currentLevel.name.toUpperCase()}`, 2600);
+
+    if (!rafId) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (state === 'playing') {
+      update(dt);
+    }
+    render();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function circleRectResolve(ent, rect) {
+    const cx = Math.max(rect.x, Math.min(ent.x, rect.x + rect.w));
+    const cy = Math.max(rect.y, Math.min(ent.y, rect.y + rect.h));
+    const dx = ent.x - cx;
+    const dy = ent.y - cy;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < ent.radius * ent.radius) {
+      const dist = Math.sqrt(distSq) || 0.001;
+      const overlap = ent.radius - dist;
+      ent.x += (dx / dist) * overlap;
+      ent.y += (dy / dist) * overlap;
+    }
+  }
+
+  function fireWeapon(unit, angle) {
+    if (unit.fireCd > 0) return;
+    unit.fireCd = unit.fireRate;
+    const muzzleX = unit.x + Math.cos(angle) * (unit.radius + 8);
+    const muzzleY = unit.y + Math.sin(angle) * (unit.radius + 8);
+
+    if (unit.weaponType === 'scatter') {
+      Audio.shotgun();
+      for (let i = -2; i <= 2; i++) {
+        const a = angle + i * 0.13;
+        projectiles.push({
+          x: muzzleX, y: muzzleY,
+          vx: Math.cos(a) * unit.projSpeed,
+          vy: Math.sin(a) * unit.projSpeed,
+          damage: unit.damage,
+          radius: 4,
+          color: unit.color,
+          rangeLeft: unit.projRange,
+          isEnemy: false,
+          pierce: 0
+        });
+      }
+    } else if (unit.weaponType === 'rail') {
+      Audio.railgun();
+      projectiles.push({
+        x: muzzleX, y: muzzleY,
+        vx: Math.cos(angle) * unit.projSpeed,
+        vy: Math.sin(angle) * unit.projSpeed,
+        damage: unit.damage,
+        radius: 5,
+        color: '#4ade80',
+        rangeLeft: unit.projRange,
+        isEnemy: false,
+        pierce: 2
+      });
+    } else if (unit.weaponType === 'cannon') {
+      Audio.cannon();
+      cam.shake = Math.max(cam.shake, 3);
+      projectiles.push({
+        x: muzzleX, y: muzzleY,
+        vx: Math.cos(angle) * unit.projSpeed,
+        vy: Math.sin(angle) * unit.projSpeed,
+        damage: unit.damage,
+        radius: 8,
+        color: '#fbbf24',
+        rangeLeft: unit.projRange,
+        isEnemy: false,
+        pierce: 0,
+        aoe: 52
+      });
+    } else {
+      Audio.laser();
+      projectiles.push({
+        x: muzzleX, y: muzzleY,
+        vx: Math.cos(angle) * unit.projSpeed,
+        vy: Math.sin(angle) * unit.projSpeed,
+        damage: unit.damage,
+        radius: 4.5,
+        color: unit.color,
+        rangeLeft: unit.projRange,
+        isEnemy: false,
+        pierce: 0
+      });
+    }
+  }
+
+  function triggerSpecial(unit) {
+    if (!unit || unit.dead || unit.specialCd > 0 || unit.energy < unit.specialCost) return;
+    unit.energy -= unit.specialCost;
+    unit.specialCd = unit.specialCooldown;
+    const angle = unit.angle;
+
+    if (unit.id === 'commander') {
+      Audio.laser();
+      unit.boostTimer = 4.5;
+      for (let i = -2; i <= 2; i++) {
+        const a = angle + i * 0.16;
+        projectiles.push({
+          x: unit.x, y: unit.y,
+          vx: Math.cos(a) * 760, vy: Math.sin(a) * 760,
+          damage: unit.damage * 1.45, radius: 6, color: '#00f0ff',
+          rangeLeft: 620, isEnemy: false, pierce: 0
+        });
+      }
+      addFloatText(unit.x, unit.y - 25, 'OVERDRIVE!', '#00f0ff');
+    } else if (unit.id === 'assault') {
+      Audio.cannon();
+      for (let i = 0; i < 6; i++) {
+        const a = angle + (i - 2.5) * 0.22;
+        projectiles.push({
+          x: unit.x, y: unit.y,
+          vx: Math.cos(a) * 520, vy: Math.sin(a) * 520,
+          damage: unit.damage * 1.7, radius: 6, color: '#ffd166',
+          rangeLeft: 650, isEnemy: false, homing: true, aoe: 46, pierce: 0
+        });
+      }
+      addFloatText(unit.x, unit.y - 25, 'MISSILE SALVO!', '#ffd166');
+    } else if (unit.id === 'shield') {
+      Audio.shield();
+      squad.forEach((s) => {
+        if (!s.dead && Math.hypot(s.x - unit.x, s.y - unit.y) < 260) {
+          s.shieldTimer = 4.5;
+        }
+      });
+      addFloatText(unit.x, unit.y - 25, 'AEGIS DOME!', '#38bdf8');
+    } else if (unit.id === 'sniper') {
+      Audio.railgun();
+      cam.shake = Math.max(cam.shake, 5);
+      projectiles.push({
+        x: unit.x, y: unit.y,
+        vx: Math.cos(angle) * 1250, vy: Math.sin(angle) * 1250,
+        damage: unit.damage * 2.4, radius: 8, color: '#bbf7d0',
+        rangeLeft: 1050, isEnemy: false, pierce: 10
+      });
+      addFloatText(unit.x, unit.y - 25, 'PIERCING RAIL!', '#4ade80');
+    } else if (unit.id === 'medic') {
+      Audio.heal();
+      squad.forEach((s) => {
+        if (!s.dead) {
+          s.hp = Math.min(s.maxHp, s.hp + 60);
+          addFloatText(s.x, s.y - 24, '+60 HP', '#00ff9d');
+        }
+      });
+      if (core && Math.hypot(core.x - unit.x, core.y - unit.y) < 260) {
+        core.hp = Math.min(core.maxHp, core.hp + 60);
+        addFloatText(core.x, core.y - 30, '+60 CORE', '#00f0ff');
+      }
+      explode(unit.x, unit.y, '#10b981', 18, 160);
+    } else if (unit.id === 'heavy') {
+      Audio.explosion();
+      cam.shake = Math.max(cam.shake, 8);
+      explode(unit.x, unit.y, '#fbbf24', 28, 260);
+      enemies.forEach((e) => {
+        if (Math.hypot(e.x - unit.x, e.y - unit.y) < 210) {
+          damageEnemy(e, unit.damage * 2.2);
+          e.stunTimer = 2.0;
+        }
+      });
+      addFloatText(unit.x, unit.y - 25, 'EMP SLAM!', '#fbbf24');
+    }
+  }
+
+  function damageEnemy(e, dmg) {
+    e.hp -= dmg;
+    e.hitFlash = 0.08;
+    addFloatText(e.x, e.y - e.radius - 8, `-${Math.round(dmg)}`, '#ffd166');
+  }
+
+  function damageSquadUnit(u, dmg) {
+    if (u.shieldTimer > 0) {
+      addFloatText(u.x, u.y - u.radius - 10, 'SHIELDED', '#38bdf8');
+      return;
+    }
+    u.hp -= dmg;
+    u.hitFlash = 0.1;
+    Audio.hit();
+    if (u.hp <= 0) {
+      u.hp = 0;
+      u.dead = true;
+      explode(u.x, u.y, u.color, 20, 200);
+      Audio.explosion();
+      if (squad[activeIdx] === u) {
+        const nextAlive = squad.findIndex((s) => !s.dead);
+        if (nextAlive !== -1) {
+          activeIdx = nextAlive;
+          showBanner(`CONTROL TRANSFERRED: ${squad[activeIdx].name.toUpperCase()}`, 1800);
+        }
+      }
+      renderSquadHUD();
+    }
+  }
+
+  function switchUnit(idx) {
+    if (idx < 0 || idx >= squad.length || squad[idx].dead) return;
+    activeIdx = idx;
+    Audio.switchBot();
+    renderSquadHUD();
+  }
+
+  function cycleUnit() {
+    for (let i = 1; i <= squad.length; i++) {
+      const idx = (activeIdx + i) % squad.length;
+      if (!squad[idx].dead) {
+        switchUnit(idx);
+        return;
+      }
+    }
+  }
+
+  function rallySquad() {
+    const leader = squad[activeIdx];
+    if (!leader) return;
+    squad.forEach((s, i) => {
+      if (!s.dead && s !== leader) {
+        const a = (i / squad.length) * Math.PI * 2;
+        s.x += (leader.x + Math.cos(a) * 55 - s.x) * 0.25;
+        s.y += (leader.y + Math.sin(a) * 55 - s.y) * 0.25;
+      }
+    });
+    addFloatText(leader.x, leader.y - 30, 'SQUAD RALLY!', '#00f0ff');
+  }
+
+  function update(dt) {
+    elapsed += dt;
+    if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
+
+    // Spawn queue processing
+    if (spawnQueue.length > 0) {
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        const nextType = spawnQueue.shift();
+        const pos = LevelBuilder.randomEdgePos(worldW, worldH);
+        spawnEnemy(nextType, pos.x, pos.y);
+        spawnTimer = 0.65;
+      }
+    }
+
+    // Level-specific spawners / survival
+    if (currentLevel.type === 'survive') {
+      surviveTimer = Math.max(0, surviveTimer - dt);
+      ambushSpawnTimer -= dt;
+      if (ambushSpawnTimer <= 0 && enemies.length < 18) {
+        const pool = ['scout', 'trooper', 'sniperDrone', 'bomber'];
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        const pos = LevelBuilder.randomEdgePos(worldW, worldH);
+        spawnEnemy(pick, pos.x, pos.y);
+        ambushSpawnTimer = 1.65;
+      }
+    }
+
+    // Structures update (Factory spawners)
+    structures.forEach((s) => {
+      if (s.kind === 'spawner') {
+        s.spawnCd -= dt;
+        if (s.spawnCd <= 0 && enemies.length < 16) {
+          s.spawnCd = 6.2;
+          spawnEnemy(Math.random() < 0.5 ? 'scout' : 'trooper', s.x, s.y + 36);
+        }
+      }
+    });
+
+    // Update Active Player & AI Squadmates
+    const leader = squad[activeIdx];
+    squad.forEach((u, idx) => {
+      if (u.dead) return;
+      u.fireCd = Math.max(0, u.fireCd - dt);
+      u.specialCd = Math.max(0, u.specialCd - dt);
+      u.shieldTimer = Math.max(0, u.shieldTimer - dt);
+      u.boostTimer = Math.max(0, u.boostTimer - dt);
+      u.hitFlash = Math.max(0, u.hitFlash - dt);
+      u.energy = Math.min(u.maxEnergy, u.energy + dt * 9);
+
+      const spd = u.speed * (u.boostTimer > 0 ? 1.3 : 1);
+
+      if (idx === activeIdx) {
+        let mx = 0, my = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+        if (touch.active) {
+          mx += touch.dx;
+          my += touch.dy;
+        }
+        const mag = Math.hypot(mx, my);
+        if (mag > 0.05) {
+          u.vx = (mx / Math.max(1, mag)) * spd;
+          u.vy = (my / Math.max(1, mag)) * spd;
+        } else {
+          u.vx *= 0.75;
+          u.vy *= 0.75;
+        }
+
+        // Aim toward mouse or nearest enemy when using touch
+        if (touch.active) {
+          let nearest = null, bestD = 500;
+          enemies.forEach((e) => {
+            const d = Math.hypot(e.x - u.x, e.y - u.y);
+            if (d < bestD) { bestD = d; nearest = e; }
+          });
+          if (nearest) u.angle = Math.atan2(nearest.y - u.y, nearest.x - u.x);
+          else if (mag > 0.1) u.angle = Math.atan2(my, mx);
+        } else {
+          mouse.worldX = mouse.x + cam.x;
+          mouse.worldY = mouse.y + cam.y;
+          u.angle = Math.atan2(mouse.worldY - u.y, mouse.worldX - u.x);
+        }
+
+        if (mouse.down || keys['Space'] || touch.firing) {
+          fireWeapon(u, u.angle);
+        }
+      } else {
+        // AI Squadmate behavior
+        let nearest = null, bestD = 460;
+        enemies.forEach((e) => {
+          const d = Math.hypot(e.x - u.x, e.y - u.y);
+          if (d < bestD) { bestD = d; nearest = e; }
+        });
+
+        // Follow formation near leader
+        if (leader && !leader.dead) {
+          const formAngle = (idx * Math.PI * 2) / Math.max(1, squad.length - 1);
+          const tx = leader.x + Math.cos(formAngle) * 75;
+          const ty = leader.y + Math.sin(formAngle) * 75;
+          const dx = tx - u.x;
+          const dy = ty - u.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 28) {
+            u.vx = (dx / dist) * spd * 0.92;
+            u.vy = (dy / dist) * spd * 0.92;
+          } else {
+            u.vx *= 0.75;
+            u.vy *= 0.75;
+          }
+        }
+
+        // Medic Bot passively heals injured teammates
+        if (u.id === 'medic' && u.specialCd <= 0 && u.energy >= u.specialCost) {
+          const hurt = squad.some((s) => !s.dead && s.hp < s.maxHp * 0.65);
+          if (hurt) triggerSpecial(u);
+        }
+
+        if (nearest) {
+          u.angle = Math.atan2(nearest.y - u.y, nearest.x - u.x);
+          if (bestD < u.projRange * 0.9) fireWeapon(u, u.angle);
+        } else if (Math.hypot(u.vx, u.vy) > 15) {
+          u.angle = Math.atan2(u.vy, u.vx);
+        }
+      }
+
+      u.x += u.vx * dt;
+      u.y += u.vy * dt;
+      u.x = Math.max(u.radius + 10, Math.min(worldW - u.radius - 10, u.x));
+      u.y = Math.max(u.radius + 10, Math.min(worldH - u.radius - 10, u.y));
+      obstacles.forEach((o) => circleRectResolve(u, o));
+    });
+
+    // Camera smooth follow
+    if (leader) {
+      const targetCamX = leader.x - canvas.width / 2;
+      const targetCamY = leader.y - canvas.height / 2;
+      cam.x += (targetCamX - cam.x) * Math.min(1, dt * 8);
+      cam.y += (targetCamY - cam.y) * Math.min(1, dt * 8);
+      cam.x = Math.max(0, Math.min(Math.max(0, worldW - canvas.width), cam.x));
+      cam.y = Math.max(0, Math.min(Math.max(0, worldH - canvas.height), cam.y));
+    }
+
+    // Update Enemies
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      e.fireCd = Math.max(0, e.fireCd - dt);
+      e.specialCd = Math.max(0, e.specialCd - dt);
+      e.hitFlash = Math.max(0, e.hitFlash - dt);
+      e.stunTimer = Math.max(0, e.stunTimer - dt);
+
+      if (e.hp <= 0) {
+        explode(e.x, e.y, e.color, e.isBoss ? 48 : 16, e.isBoss ? 280 : 180);
+        Audio.explosion();
+        cam.shake = Math.max(cam.shake, e.isBoss ? 12 : 3);
+        kills++;
+        runCoins += e.coins;
+        runMats += e.mats;
+
+        // Drop collectibles
+        pickups.push({ x: e.x, y: e.y, type: 'coin', value: e.coins, color: '#ffd166', life: 16 });
+        if (Math.random() < 0.35) {
+          pickups.push({ x: e.x + 12, y: e.y, type: 'energy', value: 25, color: '#00f0ff', life: 14 });
+        }
+        if (Math.random() < 0.22) {
+          pickups.push({ x: e.x - 12, y: e.y, type: 'hp', value: 30, color: '#00ff9d', life: 14 });
+        }
+        if (e.mats > 0) {
+          pickups.push({ x: e.x, y: e.y + 12, type: 'mat', value: e.mats, color: '#b565ff', life: 18 });
+        }
+
+        if (e === bossRef) bossRef = null;
+        enemies.splice(i, 1);
+        continue;
+      }
+
+      if (e.stunTimer > 0) continue;
+
+      // Pick target (nearest living squadmate or Core in defend mode)
+      let target = null;
+      let bestD = Infinity;
+      squad.forEach((s) => {
+        if (!s.dead) {
+          const d = Math.hypot(s.x - e.x, s.y - e.y);
+          if (d < bestD) { bestD = d; target = s; }
+        }
+      });
+      if (core && Math.hypot(core.x - e.x, core.y - e.y) < bestD * 0.85) {
+        target = core;
+        bestD = Math.hypot(core.x - e.x, core.y - e.y);
+      }
+      if (!target) continue;
+
+      const angle = Math.atan2(target.y - e.y, target.x - e.x);
+      e.angle = angle;
+
+      if (e.ai === 'chaser' || e.ai === 'bomber') {
+        e.vx = Math.cos(angle) * e.speed;
+        e.vy = Math.sin(angle) * e.speed;
+        if (bestD < e.radius + target.radius + 8) {
+          if (e.ai === 'bomber') {
+            explode(e.x, e.y, '#f97316', 24, 240);
+            Audio.explosion();
+            if (target === core) core.hp -= e.damage;
+            else damageSquadUnit(target, e.damage);
+            enemies.splice(i, 1);
+            continue;
+          } else if (e.fireCd <= 0) {
+            e.fireCd = e.fireRate;
+            if (target === core) core.hp -= e.damage;
+            else damageSquadUnit(target, e.damage);
+          }
+        }
+      } else if (e.ai === 'kiter') {
+        if (bestD > e.range * 0.85) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else if (bestD < 260) {
+          e.vx = -Math.cos(angle) * e.speed;
+          e.vy = -Math.sin(angle) * e.speed;
+        } else {
+          e.vx *= 0.8;
+          e.vy *= 0.8;
+        }
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          projectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(angle) * 620, vy: Math.sin(angle) * 620,
+            damage: e.damage, radius: 5, color: '#c084fc', rangeLeft: 620, isEnemy: true
+          });
+        }
+      } else if (e.ai === 'turret') {
+        e.vx = 0; e.vy = 0;
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          projectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(angle) * 440, vy: Math.sin(angle) * 440,
+            damage: e.damage, radius: 5, color: '#ff2a55', rangeLeft: 480, isEnemy: true
+          });
+        }
+      } else if (e.ai === 'boss1' || e.ai === 'boss2') {
+        if (bestD > 240) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * 0.7;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * 0.7;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          const count = e.ai === 'boss2' ? 5 : 3;
+          const half = (count - 1) / 2;
+          for (let k = -half; k <= half; k++) {
+            const a = angle + k * 0.2;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 420, vy: Math.sin(a) * 420,
+              damage: e.damage, radius: 6.5, color: '#ff2a55', rangeLeft: 640, isEnemy: true
+            });
+          }
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = e.ai === 'boss2' ? 3.8 : 5.0;
+          const ringCount = e.ai === 'boss2' ? 14 : 10;
+          for (let k = 0; k < ringCount; k++) {
+            const a = (k / ringCount) * Math.PI * 2 + elapsed;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 320, vy: Math.sin(a) * 320,
+              damage: e.damage * 0.85, radius: 6, color: '#f97316', rangeLeft: 560, isEnemy: true
+            });
+          }
+          if (e.ai === 'boss2' && enemies.length < 5) {
+            spawnEnemy('scout', e.x + 55, e.y);
+            spawnEnemy('scout', e.x - 55, e.y);
+          }
+        }
+      } else {
+        // shooter / heavy
+        if (bestD > e.range * 0.75) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx *= 0.8;
+          e.vy *= 0.8;
+        }
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          const shots = e.ai === 'heavy' ? [-0.18, 0, 0.18] : [0];
+          shots.forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 390, vy: Math.sin(a) * 390,
+              damage: e.damage, radius: 5, color: '#ff2a55', rangeLeft: 460, isEnemy: true
+            });
+          });
+        }
+      }
+
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      e.x = Math.max(e.radius + 10, Math.min(worldW - e.radius - 10, e.x));
+      e.y = Math.max(e.radius + 10, Math.min(worldH - e.radius - 10, e.y));
+      obstacles.forEach((o) => circleRectResolve(e, o));
+    }
+
+    // Update Projectiles
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+
+      // Homing missiles
+      if (p.homing && !p.isEnemy && enemies.length > 0) {
+        let near = null, bd = 320;
+        enemies.forEach((e) => {
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d < bd) { bd = d; near = e; }
+        });
+        if (near) {
+          const desired = Math.atan2(near.y - p.y, near.x - p.x);
+          const spd = Math.hypot(p.vx, p.vy);
+          const cur = Math.atan2(p.vy, p.vx);
+          let diff = desired - cur;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          const nextA = cur + diff * Math.min(1, dt * 6);
+          p.vx = Math.cos(nextA) * spd;
+          p.vy = Math.sin(nextA) * spd;
+        }
+      }
+
+      const stepX = p.vx * dt;
+      const stepY = p.vy * dt;
+      p.x += stepX;
+      p.y += stepY;
+      p.rangeLeft -= Math.hypot(stepX, stepY);
+
+      if (p.rangeLeft <= 0 || p.x < 0 || p.x > worldW || p.y < 0 || p.y > worldH) {
+        projectiles.splice(i, 1);
+        continue;
+      }
+
+      // Obstacle hit
+      let hitWall = false;
+      for (const o of obstacles) {
+        if (p.x > o.x && p.x < o.x + o.w && p.y > o.y && p.y < o.y + o.h) {
+          hitWall = true;
+          break;
+        }
+      }
+      if (hitWall) {
+        explode(p.x, p.y, p.color, 5, 80);
+        projectiles.splice(i, 1);
+        continue;
+      }
+
+      if (p.isEnemy) {
+        let consumed = false;
+        for (const s of squad) {
+          if (!s.dead && Math.hypot(p.x - s.x, p.y - s.y) < p.radius + s.radius) {
+            damageSquadUnit(s, p.damage);
+            consumed = true;
+            break;
+          }
+        }
+        if (!consumed && core && Math.hypot(p.x - core.x, p.y - core.y) < p.radius + core.radius) {
+          core.hp -= p.damage;
+          consumed = true;
+        }
+        if (consumed) {
+          explode(p.x, p.y, p.color, 6, 90);
+          projectiles.splice(i, 1);
+        }
+      } else {
+        let consumed = false;
+        for (const e of enemies) {
+          if (Math.hypot(p.x - e.x, p.y - e.y) < p.radius + e.radius) {
+            damageEnemy(e, p.damage);
+            if (p.aoe) {
+              explode(p.x, p.y, p.color, 12, 160);
+              enemies.forEach((other) => {
+                if (other !== e && Math.hypot(other.x - p.x, other.y - p.y) < p.aoe) {
+                  damageEnemy(other, p.damage * 0.65);
+                }
+              });
+            }
+            if (p.pierce > 0) {
+              p.pierce--;
+            } else {
+              consumed = true;
+              break;
+            }
+          }
+        }
+        if (!consumed) {
+          for (let si = structures.length - 1; si >= 0; si--) {
+            const st = structures[si];
+            if (Math.hypot(p.x - st.x, p.y - st.y) < p.radius + st.radius) {
+              st.hp -= p.damage;
+              explode(p.x, p.y, p.color, 5, 80);
+              if (st.hp <= 0) {
+                explode(st.x, st.y, st.kind === 'cage' ? '#10b981' : '#ff2a55', 26, 220);
+                Audio.explosion();
+                if (st.kind === 'cage') {
+                  const rescued = createSquadUnit(st.rescueBot, st.x, st.y);
+                  squad.push(rescued);
+                  renderSquadHUD();
+                  showBanner(`RESCUED ${rescued.name.toUpperCase()}!`, 2200);
+                }
+                structures.splice(si, 1);
+              }
+              consumed = true;
+              break;
+            }
+          }
+        }
+        if (consumed) projectiles.splice(i, 1);
+      }
+    }
+
+    // Update Pickups
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const pk = pickups[i];
+      pk.life -= dt;
+      if (pk.life <= 0) { pickups.splice(i, 1); continue; }
+
+      let collected = false;
+      for (const s of squad) {
+        if (!s.dead && Math.hypot(s.x - pk.x, s.y - pk.y) < s.radius + 24) {
+          Audio.pickup();
+          if (pk.type === 'coin') {
+            runCoins += pk.value;
+            addFloatText(pk.x, pk.y, `+${pk.value}c`, '#ffd166');
+          } else if (pk.type === 'mat') {
+            addFloatText(pk.x, pk.y, `+${pk.value} MAT`, '#b565ff');
+          } else if (pk.type === 'energy') {
+            s.energy = Math.min(s.maxEnergy, s.energy + pk.value);
+            addFloatText(pk.x, pk.y, `+${pk.value} EN`, '#00f0ff');
+          } else if (pk.type === 'hp') {
+            s.hp = Math.min(s.maxHp, s.hp + pk.value);
+            addFloatText(pk.x, pk.y, `+${pk.value} HP`, '#00ff9d');
+          }
+          collected = true;
+          break;
+        }
+      }
+      if (collected) pickups.splice(i, 1);
+    }
+
+    // Particles & Floating text
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const ft = floatTexts[i];
+      ft.y -= 28 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatTexts.splice(i, 1);
+    }
+
+    // Wave progression
+    if ((currentLevel.type === 'eliminate' || currentLevel.type === 'waves' || currentLevel.type === 'defend') &&
+        spawnQueue.length === 0 && enemies.length === 0) {
+      if (waveIndex + 1 < currentLevel.waves.length) {
+        waveIndex++;
+        spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[waveIndex]);
+        showBanner(`WAVE ${waveIndex + 1} INCOMING!`, 2000);
+      }
+    }
+
+    updateHUD();
+    checkEndConditions();
+  }
+
+  function checkEndConditions() {
+    const anyAlive = squad.some((s) => !s.dead);
+    if (!anyAlive || (core && core.hp <= 0)) {
+      endLevel(false);
+      return;
+    }
+
+    let won = false;
+    const t = currentLevel.type;
+    if (t === 'eliminate' || t === 'waves' || t === 'defend') {
+      won = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0 && enemies.length === 0;
+    } else if (t === 'rescue') {
+      won = structures.filter((s) => s.kind === 'cage').length === 0;
+    } else if (t === 'factory') {
+      won = structures.filter((s) => s.kind === 'spawner').length === 0;
+    } else if (t === 'survive') {
+      won = surviveTimer <= 0;
+    } else if (t === 'hq') {
+      won = structures.filter((s) => s.kind === 'hq').length === 0;
+    } else if (t === 'boss') {
+      won = !bossRef && spawnQueue.length === 0 && enemies.length === 0;
+    }
+
+    if (won) endLevel(true);
+  }
+
+  function endLevel(victory) {
+    state = 'ended';
+    if (victory) Audio.victory();
+    else Audio.defeat();
+
+    let stars = 0;
+    if (victory) {
+      const aliveRatio = squad.filter((s) => !s.dead).length / squad.length;
+      stars = aliveRatio >= 0.99 ? 3 : aliveRatio >= 0.5 ? 2 : 1;
+      const save = SaveManager.get();
+      save.coins += runCoins + currentLevel.rewardCoins;
+      save.materials += runMats + currentLevel.rewardMats;
+      save.stars[currentLevel.id] = Math.max(save.stars[currentLevel.id] || 0, stars);
+      if (currentLevel.id >= save.unlockedLevel && currentLevel.id < LEVELS.length) {
+        save.unlockedLevel = currentLevel.id + 1;
+      }
+      SaveManager.save();
+    } else {
+      const save = SaveManager.get();
+      save.coins += Math.floor(runCoins * 0.5);
+      SaveManager.save();
+    }
+
+    if (onLevelEndCallback) {
+      onLevelEndCallback({
+        victory,
+        level: currentLevel,
+        stars,
+        kills,
+        coins: victory ? runCoins + currentLevel.rewardCoins : Math.floor(runCoins * 0.5),
+        mats: victory ? runMats + currentLevel.rewardMats : 0,
+        time: elapsed
+      });
+    }
+  }
+
+  function updateHUD() {
+    const active = squad[activeIdx];
+    if (!active) return;
+
+    document.getElementById('hud-unit-icon').textContent = active.short;
+    document.getElementById('hud-unit-name').textContent = active.name.toUpperCase();
+    document.getElementById('hud-unit-role').textContent = active.role;
+    document.getElementById('hud-hp-bar').style.width = `${(active.hp / active.maxHp) * 100}%`;
+    document.getElementById('hud-hp-text').textContent = `${Math.ceil(active.hp)} / ${active.maxHp}`;
+    document.getElementById('hud-en-bar').style.width = `${(active.energy / active.maxEnergy) * 100}%`;
+    document.getElementById('hud-en-text').textContent = `${Math.floor(active.energy)} / ${active.maxEnergy}`;
+
+    document.getElementById('hud-level-title').textContent = `LVL ${currentLevel.id} // ${currentLevel.name.toUpperCase()}`;
+    const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+    const secs = String(Math.floor(elapsed % 60)).padStart(2, '0');
+    document.getElementById('hud-timer').textContent = `${mins}:${secs}`;
+
+    // Objective text
+    const objEl = document.getElementById('hud-objective-text');
+    if (currentLevel.type === 'eliminate' || currentLevel.type === 'waves') {
+      objEl.textContent = `Wave ${waveIndex + 1}/${currentLevel.waves.length} — Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'defend') {
+      objEl.textContent = `Defend Core — Wave ${waveIndex + 1}/${currentLevel.waves.length} (${enemies.length + spawnQueue.length} left)`;
+    } else if (currentLevel.type === 'rescue') {
+      objEl.textContent = `Destroy Energy Cages (${currentLevel.cageCount - structures.length}/${currentLevel.cageCount} rescued)`;
+    } else if (currentLevel.type === 'factory') {
+      objEl.textContent = `Destroy Assembly Pods (${structures.filter((s) => s.kind === 'spawner').length} remaining)`;
+    } else if (currentLevel.type === 'survive') {
+      objEl.textContent = `Survive the Ambush: ${Math.ceil(surviveTimer)}s remaining`;
+    } else if (currentLevel.type === 'hq') {
+      objEl.textContent = 'Destroy the Crimson Citadel HQ';
+    } else if (currentLevel.type === 'boss') {
+      objEl.textContent = bossRef ? `Defeat ${bossRef.name}` : 'Clear remaining hostiles';
+    }
+
+    // Core bar
+    const coreWrap = document.getElementById('hud-core-wrap');
+    if (core) {
+      coreWrap.classList.remove('hidden');
+      const pct = Math.max(0, Math.round((core.hp / core.maxHp) * 100));
+      document.getElementById('hud-core-bar').style.width = `${pct}%`;
+      document.getElementById('hud-core-text').textContent = `ENERGY CORE: ${pct}%`;
+    } else {
+      coreWrap.classList.add('hidden');
+    }
+
+    // Boss bar
+    const bossWrap = document.getElementById('hud-boss-wrap');
+    if (bossRef) {
+      bossWrap.classList.remove('hidden');
+      document.getElementById('hud-boss-bar').style.width = `${Math.max(0, (bossRef.hp / bossRef.maxHp) * 100)}%`;
+      document.getElementById('hud-boss-text').textContent = `${bossRef.name}: ${Math.ceil(bossRef.hp)} / ${bossRef.maxHp}`;
+    } else {
+      bossWrap.classList.add('hidden');
+    }
+
+    document.getElementById('hud-coins').textContent = runCoins;
+    document.getElementById('hud-mats').textContent = runMats;
+    document.getElementById('hud-kills').textContent = kills;
+    document.getElementById('hud-special-name').textContent = active.specialName;
+    document.getElementById('hud-special-cd').style.height = `${(active.specialCd / active.specialCooldown) * 100}%`;
+
+    // Mini HP bars on squad cards
+    squad.forEach((s, idx) => {
+      const fill = document.getElementById(`squad-mini-${idx}`);
+      if (fill) fill.style.width = `${(s.hp / s.maxHp) * 100}%`;
+    });
+  }
+
+  function renderSquadHUD() {
+    const container = document.getElementById('hud-squad-list');
+    container.innerHTML = '';
+    squad.forEach((s, idx) => {
+      const card = document.createElement('div');
+      card.className = `squad-card ${idx === activeIdx ? 'active' : ''} ${s.dead ? 'dead' : ''}`;
+      card.innerHTML = `
+        <div class="squad-card-top">
+          <span style="color:${s.color}">${s.short}</span>
+          <span class="squad-key">${idx + 1}</span>
+        </div>
+        <div class="squad-mini-bar"><div class="squad-mini-fill" id="squad-mini-${idx}" style="width:${(s.hp / s.maxHp) * 100}%"></div></div>
+      `;
+      card.addEventListener('click', () => switchUnit(idx));
+      container.appendChild(card);
+    });
+  }
+
+  function render() {
+    const theme = currentLevel ? currentLevel.theme : { bg: '#060913', grid: 'rgba(0,240,255,0.08)', wall: '#13294b', wallGlow: '#00f0ff' };
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    const sx = cam.shake ? (Math.random() - 0.5) * cam.shake * 2 : 0;
+    const sy = cam.shake ? (Math.random() - 0.5) * cam.shake * 2 : 0;
+    ctx.translate(-cam.x + sx, -cam.y + sy);
+
+    // Draw tactical grid
+    ctx.strokeStyle = theme.grid;
+    ctx.lineWidth = 1;
+    const step = 64;
+    for (let x = 0; x <= worldW; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, worldH);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= worldH; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(worldW, y);
+      ctx.stroke();
+    }
+
+    // World border
+    ctx.strokeStyle = theme.wallGlow;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, worldW - 8, worldH - 8);
+
+    // Obstacles
+    obstacles.forEach((o) => {
+      ctx.fillStyle = theme.wall;
+      ctx.strokeStyle = theme.wallGlow;
+      ctx.lineWidth = 2;
+      ctx.fillRect(o.x, o.y, o.w, o.h);
+      ctx.strokeRect(o.x, o.y, o.w, o.h);
+    });
+
+    if (core) Entities.drawCore(ctx, core);
+    structures.forEach((s) => Entities.drawStructure(ctx, s));
+    pickups.forEach((p) => Entities.drawPickup(ctx, p));
+
+    // Squad & Enemies
+    squad.forEach((s, idx) => {
+      if (!s.dead) Entities.drawRobotSprite(ctx, s, idx === activeIdx);
+    });
+    enemies.forEach((e) => Entities.drawRobotSprite(ctx, e, false));
+
+    // Projectiles
+    projectiles.forEach((p) => {
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+
+    // Particles
+    particles.forEach((pt) => {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // Floating texts
+    ctx.font = 'bold 13px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    floatTexts.forEach((ft) => {
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    });
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+
+    // Level 7 Dark Canyon vignette
+    if (currentLevel && currentLevel.id === 7 && state === 'playing') {
+      const grad = ctx.createRadialGradient(
+        canvas.width / 2, canvas.height / 2, 160,
+        canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.65
+      );
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(3,4,10,0.72)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  // Input listeners
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (state !== 'playing') return;
+    if (e.code >= 'Digit1' && e.code <= 'Digit5') {
+      switchUnit(Number(e.code.replace('Digit', '')) - 1);
+    } else if (e.code === 'Tab' || e.code === 'KeyQ') {
+      e.preventDefault();
+      cycleUnit();
+    } else if (e.code === 'KeyE') {
+      triggerSpecial(squad[activeIdx]);
+    } else if (e.code === 'KeyR') {
+      rallySquad();
+    } else if (e.code === 'KeyP' || e.code === 'Escape') {
+      window.RobotSquad.UI.togglePause();
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (state !== 'playing') return;
+    if (e.button === 0) mouse.down = true;
+    if (e.button === 2) triggerSpecial(squad[activeIdx]);
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) mouse.down = false;
+  });
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  return {
+    startLevel,
+    pause: () => { if (state === 'playing') state = 'paused'; },
+    resume: () => { if (state === 'paused') state = 'playing'; },
+    stop: () => { state = 'menu'; },
+    getState: () => state,
+    getCurrentLevelId: () => currentLevel ? currentLevel.id : 1,
+    triggerActiveSpecial: () => triggerSpecial(squad[activeIdx]),
+    cycleUnit,
+    rallySquad,
+    setTouchMove: (active, dx, dy) => { touch.active = active; touch.dx = dx; touch.dy = dy; },
+    setTouchFire: (firing) => { touch.firing = firing; }
+  };
+})();

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ROBOT SQUAD // Tactical 2D Action</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <!-- Main Render Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hidden">
+      <!-- Top Bar -->
+      <div class="hud-top">
+        <div class="hud-panel hud-player">
+          <div class="unit-badge" id="hud-unit-icon">CMD</div>
+          <div class="hud-bars">
+            <div class="hud-unit-row">
+              <span id="hud-unit-name" class="neon-cyan">COMMANDER</span>
+              <span id="hud-unit-role" class="unit-role">Tactical Leader</span>
+            </div>
+            <div class="bar-wrap" title="Health">
+              <div class="bar-fill hp-fill" id="hud-hp-bar"></div>
+              <span class="bar-text" id="hud-hp-text">150 / 150</span>
+            </div>
+            <div class="bar-wrap" title="Energy">
+              <div class="bar-fill en-fill" id="hud-en-bar"></div>
+              <span class="bar-text" id="hud-en-text">100 / 100</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-panel hud-objective">
+          <div class="obj-header">
+            <span id="hud-level-title" class="neon-cyan">LVL 1 // TRAINING GROUNDS</span>
+            <span id="hud-timer" class="hud-timer">00:00</span>
+          </div>
+          <div id="hud-objective-text" class="obj-text">Eliminate training drones (0/6)</div>
+          <div id="hud-core-wrap" class="bar-wrap core-bar-wrap hidden">
+            <div class="bar-fill core-fill" id="hud-core-bar"></div>
+            <span class="bar-text" id="hud-core-text">ENERGY CORE: 100%</span>
+          </div>
+          <div id="hud-boss-wrap" class="bar-wrap boss-bar-wrap hidden">
+            <div class="bar-fill boss-fill" id="hud-boss-bar"></div>
+            <span class="bar-text" id="hud-boss-text">BOSS</span>
+          </div>
+        </div>
+
+        <div class="hud-panel hud-resources">
+          <div class="res-row">
+            <span class="res-item" title="Coins"><i class="dot dot-gold"></i><span id="hud-coins">0</span></span>
+            <span class="res-item" title="Upgrade Materials"><i class="dot dot-purple"></i><span id="hud-mats">0</span></span>
+            <span class="res-item" title="Enemies Defeated"><i class="dot dot-red"></i><span id="hud-kills">0</span></span>
+          </div>
+          <div class="hud-actions">
+            <button class="icon-btn" id="btn-rally" title="Rally Squad (R)">RALLY</button>
+            <button class="icon-btn" id="btn-touch-toggle" title="Toggle Touch Controls">TOUCH</button>
+            <button class="icon-btn" id="btn-mute" title="Toggle Sound">SFX</button>
+            <button class="icon-btn btn-danger" id="btn-pause" title="Pause (Esc / P)">PAUSE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Squad Switcher & Ability Bar -->
+      <div class="hud-bottom">
+        <div id="hud-squad-list" class="squad-switcher"></div>
+        <div class="ability-dock">
+          <button class="ability-btn" id="btn-fire-hud" title="Primary Fire (Left Click / Space)">
+            <span class="key-hint">LMB</span>
+            <span class="ab-name">FIRE</span>
+          </button>
+          <button class="ability-btn special-btn" id="btn-special-hud" title="Special Ability (Right Click / E)">
+            <span class="key-hint">E / RMB</span>
+            <span class="ab-name" id="hud-special-name">SPECIAL</span>
+            <div class="cd-overlay" id="hud-special-cd"></div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Toast / Banner Notifications -->
+      <div id="hud-banner" class="hud-banner hidden"></div>
+    </div>
+
+    <!-- Mobile / Touch Controls -->
+    <div id="touch-controls" class="hidden">
+      <div id="touch-joystick-zone" class="joystick-zone">
+        <div class="joystick-base" id="joystick-base">
+          <div class="joystick-knob" id="joystick-knob"></div>
+        </div>
+      </div>
+      <div class="touch-buttons">
+        <button class="touch-btn touch-switch" id="touch-btn-switch">SWAP</button>
+        <button class="touch-btn touch-special" id="touch-btn-special">SPEC</button>
+        <button class="touch-btn touch-fire" id="touch-btn-fire">FIRE</button>
+      </div>
+    </div>
+
+    <!-- TITLE SCREEN -->
+    <div id="screen-title" class="screen overlay-screen">
+      <div class="menu-card title-card">
+        <div class="logo-tag">TACTICAL MECH ACTION</div>
+        <h1 class="game-title">ROBOT <span class="neon-red">SQUAD</span></h1>
+        <p class="subtitle">Command elite combat units. Protect the Energy Core. Crush the rogue machine empire across 10 intense sectors.</p>
+        <div class="title-stats" id="title-stats"></div>
+        <div class="menu-buttons">
+          <button class="btn btn-primary btn-lg" id="btn-play">DEPLOY SQUAD</button>
+          <button class="btn btn-secondary" id="btn-level-select">SELECT SECTOR (1–10)</button>
+          <button class="btn btn-secondary" id="btn-hangar">SQUAD HANGAR &amp; UPGRADES</button>
+          <button class="btn btn-ghost" id="btn-how-to">CONTROLS &amp; TACTICS</button>
+        </div>
+        <div class="save-row">
+          <span id="save-status" class="save-status">Progress auto-saved locally</span>
+          <button class="btn-link" id="btn-reset-save">Reset Save</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- LEVEL SELECT SCREEN -->
+    <div id="screen-levels" class="screen overlay-screen hidden">
+      <div class="menu-card wide-card">
+        <div class="card-header">
+          <div>
+            <div class="logo-tag">CAMPAIGN SECTORS</div>
+            <h2>SELECT MISSION</h2>
+          </div>
+          <button class="btn btn-ghost" id="btn-levels-back">BACK</button>
+        </div>
+        <div id="levels-grid" class="levels-grid"></div>
+      </div>
+    </div>
+
+    <!-- SQUAD HANGAR & UPGRADES SCREEN -->
+    <div id="screen-hangar" class="screen overlay-screen hidden">
+      <div class="menu-card wide-card">
+        <div class="card-header">
+          <div>
+            <div class="logo-tag">ARMORY &amp; RECRUITMENT</div>
+            <h2>SQUAD HANGAR</h2>
+          </div>
+          <div class="hangar-wallet">
+            <span class="wallet-pill"><i class="dot dot-gold"></i> <span id="hangar-coins">0</span> Coins</span>
+            <span class="wallet-pill"><i class="dot dot-purple"></i> <span id="hangar-mats">0</span> Materials</span>
+            <button class="btn btn-ghost" id="btn-hangar-back">BACK</button>
+          </div>
+        </div>
+        <div class="hangar-note">Recruit new robot classes to your active squad (up to 4 deployable units) and upgrade their combat systems.</div>
+        <div id="hangar-grid" class="hangar-grid"></div>
+      </div>
+    </div>
+
+    <!-- CONTROLS / HOW TO PLAY SCREEN -->
+    <div id="screen-howto" class="screen overlay-screen hidden">
+      <div class="menu-card">
+        <div class="card-header">
+          <h2>CONTROLS &amp; TACTICS</h2>
+          <button class="btn btn-ghost" id="btn-howto-back">BACK</button>
+        </div>
+        <div class="howto-grid">
+          <div class="howto-block">
+            <h3>MOVEMENT &amp; COMBAT</h3>
+            <ul>
+              <li><strong>WASD / Arrow Keys</strong>: Move active robot</li>
+              <li><strong>Mouse Aim + Left Click / Space</strong>: Fire weapon</li>
+              <li><strong>E / Right Click</strong>: Activate Special Ability</li>
+              <li><strong>1 – 5 / Tab / Q</strong>: Switch active robot unit</li>
+              <li><strong>R</strong>: Rally squadmates to your position</li>
+              <li><strong>P / Esc</strong>: Pause mission</li>
+            </ul>
+          </div>
+          <div class="howto-block">
+            <h3>SQUAD CLASSES</h3>
+            <ul>
+              <li><strong class="neon-cyan">Commander</strong>: Balanced pulse rifle &amp; Tactical Overdrive</li>
+              <li><strong class="neon-red">Assault Bot</strong>: Rapid plasma rifle &amp; Missile Barrage</li>
+              <li><strong class="neon-blue">Shield Bot</strong>: Scatter blaster &amp; Aegis Dome barrier</li>
+              <li><strong class="neon-green">Sniper Bot</strong>: Long-range railgun &amp; Piercing Rail-Shot</li>
+              <li><strong class="neon-emerald">Medic Bot</strong>: Repair beam &amp; Nano-Heal Pulse</li>
+              <li><strong class="neon-amber">Heavy Bot</strong>: Twin siege cannons &amp; Seismic EMP Slam</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE MODAL -->
+    <div id="screen-pause" class="screen overlay-screen hidden">
+      <div class="menu-card small-card">
+        <div class="logo-tag">SYSTEM STANDBY</div>
+        <h2>MISSION PAUSED</h2>
+        <div class="menu-buttons">
+          <button class="btn btn-primary" id="btn-resume">RESUME MISSION</button>
+          <button class="btn btn-secondary" id="btn-restart">RESTART SECTOR</button>
+          <button class="btn btn-secondary" id="btn-pause-hangar">SQUAD HANGAR</button>
+          <button class="btn btn-ghost" id="btn-quit">ABORT TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VICTORY / GAME OVER MODAL -->
+    <div id="screen-result" class="screen overlay-screen hidden">
+      <div class="menu-card small-card">
+        <div id="result-tag" class="logo-tag">SECTOR CLEARED</div>
+        <h2 id="result-title" class="neon-cyan">VICTORY</h2>
+        <div id="result-stars" class="result-stars"></div>
+        <div id="result-stats" class="result-stats"></div>
+        <div class="menu-buttons">
+          <button class="btn btn-primary" id="btn-next-level">NEXT SECTOR</button>
+          <button class="btn btn-secondary" id="btn-result-retry">REPLAY SECTOR</button>
+          <button class="btn btn-secondary" id="btn-result-hangar">UPGRADE SQUAD</button>
+          <button class="btn btn-ghost" id="btn-result-menu">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modular Game Scripts (compatible with both file:// and http://) -->
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/entities.js"></script>
+  <script defer src="js/levels.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,274 @@
+window.RobotSquad = window.RobotSquad || {};
+
+window.RobotSquad.Entities = (() => {
+  function drawBar(ctx, x, y, w, h, ratio, fill, bg = 'rgba(0,0,0,0.65)') {
+    ctx.fillStyle = bg;
+    ctx.fillRect(x - w / 2, y, w, h);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x - w / 2 + 1, y + 1, Math.max(0, (w - 2) * Math.max(0, Math.min(1, ratio))), h - 2);
+  }
+
+  function drawRobotSprite(ctx, unit, isPlayerControlled) {
+    ctx.save();
+    ctx.translate(unit.x, unit.y);
+
+    // Active selection ring
+    if (isPlayerControlled) {
+      ctx.save();
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, unit.radius + 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shield dome effect
+    if (unit.shieldTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, unit.radius + 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Rotate body toward aim angle
+    ctx.rotate(unit.angle);
+
+    const r = unit.radius;
+    const hitFlash = unit.hitFlash > 0;
+    const bodyColor = hitFlash ? '#ffffff' : unit.color;
+
+    // Thruster flame when moving
+    if (Math.hypot(unit.vx, unit.vy) > 25) {
+      ctx.fillStyle = unit.isEnemy ? 'rgba(255, 80, 40, 0.75)' : 'rgba(0, 240, 255, 0.75)';
+      ctx.beginPath();
+      ctx.moveTo(-r + 2, -5);
+      ctx.lineTo(-r - 9 - Math.random() * 5, 0);
+      ctx.lineTo(-r + 2, 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Shoulder pads / treads
+    ctx.fillStyle = '#141e33';
+    ctx.strokeStyle = bodyColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.85, -r * 0.95, r * 1.4, r * 0.42, 4);
+    ctx.roundRect(-r * 0.85, r * 0.53, r * 1.4, r * 0.42, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    // Weapon barrel(s)
+    ctx.fillStyle = '#334155';
+    ctx.strokeStyle = bodyColor;
+    ctx.lineWidth = 1.5;
+    if (unit.weaponType === 'cannon' || unit.id === 'heavyMech' || unit.id === 'goliathBoss' || unit.id === 'megaDestroyer') {
+      ctx.fillRect(r * 0.3, -r * 0.55, r * 0.95, 5);
+      ctx.fillRect(r * 0.3, r * 0.55 - 5, r * 0.95, 5);
+    } else if (unit.weaponType === 'rail' || unit.id === 'sniperDrone') {
+      ctx.fillRect(r * 0.25, -2.5, r * 1.35, 5);
+      ctx.fillStyle = bodyColor;
+      ctx.fillRect(r * 0.9, -1.5, r * 0.7, 3);
+    } else {
+      ctx.fillRect(r * 0.35, -3.5, r * 0.9, 7);
+    }
+
+    // Main armored torso
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = bodyColor;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    if (unit.isBoss) {
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const px = Math.cos(a) * r * 0.92;
+        const py = Math.sin(a) * r * 0.92;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    } else {
+      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing Visor / Core Eye
+    ctx.fillStyle = hitFlash ? '#ffffff' : bodyColor;
+    ctx.shadowColor = bodyColor;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.roundRect(r * 0.12, -r * 0.35, r * 0.42, r * 0.7, 3);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Class emblem for Shield Bot front barrier
+    if (unit.id === 'shield') {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 4, -0.75, 0.75);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // World-space health bar (for damaged units or enemies)
+    if (unit.hp < unit.maxHp || unit.isEnemy) {
+      const barW = unit.isBoss ? 76 : 34;
+      drawBar(
+        ctx,
+        unit.x,
+        unit.y - unit.radius - 13,
+        barW,
+        5,
+        unit.hp / unit.maxHp,
+        unit.isEnemy ? '#ff2a55' : '#00ff9d'
+      );
+    }
+  }
+
+  function drawCore(ctx, core) {
+    if (!core) return;
+    ctx.save();
+    ctx.translate(core.x, core.y);
+    const pulse = 0.88 + Math.sin(performance.now() * 0.005) * 0.12;
+
+    // Outer energy ring
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, core.radius + 14 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Base pedestal
+    ctx.fillStyle = '#0f223d';
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, core.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner glowing crystal
+    ctx.fillStyle = '#00f0ff';
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(0, 0, core.radius * 0.45 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+    drawBar(ctx, core.x, core.y - core.radius - 16, 68, 7, core.hp / core.maxHp, '#00f0ff');
+  }
+
+  function drawStructure(ctx, s) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    const pulse = 0.9 + Math.sin(performance.now() * 0.006) * 0.1;
+
+    if (s.kind === 'cage') {
+      // Energy Prison Cage with trapped bot silhouette
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-24, -24, 48, 48, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Trapped bot icon
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Laser bars
+      ctx.strokeStyle = 'rgba(255, 42, 85, 0.75)';
+      ctx.lineWidth = 2;
+      for (let bx = -14; bx <= 14; bx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(bx, -22);
+        ctx.lineTo(bx, 22);
+        ctx.stroke();
+      }
+    } else if (s.kind === 'spawner') {
+      ctx.fillStyle = '#2a1215';
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(249, 115, 22, ${0.4 + 0.3 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (s.kind === 'hq') {
+      ctx.fillStyle = '#2b0917';
+      ctx.strokeStyle = '#ff2a55';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const px = Math.cos(a) * s.radius;
+        const py = Math.sin(a) * s.radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff2a55';
+      ctx.shadowColor = '#ff2a55';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius * 0.38 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.restore();
+    drawBar(ctx, s.x, s.y - s.radius - 14, 56, 6, s.hp / s.maxHp, s.kind === 'cage' ? '#10b981' : '#ff2a55');
+  }
+
+  function drawPickup(ctx, p) {
+    ctx.save();
+    ctx.translate(p.x, p.y + Math.sin(performance.now() * 0.006 + p.x) * 3);
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    if (p.type === 'mat') {
+      ctx.moveTo(0, -9);
+      ctx.lineTo(8, 0);
+      ctx.lineTo(0, 9);
+      ctx.lineTo(-8, 0);
+      ctx.closePath();
+    } else if (p.type === 'hp') {
+      ctx.roundRect(-8, -8, 16, 16, 4);
+    } else {
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  return {
+    drawRobotSprite,
+    drawCore,
+    drawStructure,
+    drawPickup
+  };
+})();
