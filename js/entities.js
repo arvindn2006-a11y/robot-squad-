@@ -55,7 +55,18 @@ window.RobotSquad.Entities = (() => {
 
     const r = unit.radius;
     const hitFlash = unit.hitFlash > 0;
-    const bodyColor = hitFlash ? '#ffffff' : unit.color;
+    const skinColors = {
+      cobalt: '#3b82f6', emerald: '#10b981', amber: '#f59e0b',
+      crimson: '#ff2a55', violet: '#a855f7', gold: '#ffd166',
+      omega: '#00f0ff', solar: '#fb923c', omegaCommander: '#fde047',
+      ancientGold: '#eab308', frostBite: '#7dd3fc', nuclearNeon: '#84cc16',
+      alienPrism: '#22d3ee', voidShadow: '#9333ea', mirrorChrome: '#f472b6',
+      colossusJade: '#10b981', omegaRebornSkin: '#ff0044', apocalypseSkin: '#ef4444',
+      godMachineSkin: '#fde047'
+    };
+    const neonHex = unit.neonColorHex || null;
+    const baseColor = (!unit.isEnemy && neonHex) ? neonHex : (!unit.isEnemy && unit.skin && skinColors[unit.skin]) ? skinColors[unit.skin] : unit.color;
+    const bodyColor = hitFlash ? '#ffffff' : baseColor;
 
     // Thruster flame when moving
     if (Math.hypot(unit.vx, unit.vy) > 25) {

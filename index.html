@@ -695,6 +695,10 @@
         <div class="title-stats" id="title-stats"></div>
         <div class="menu-buttons">
           <button class="btn btn-primary btn-lg" id="btn-play">DEPLOY SQUAD</button>
+          <button class="btn btn-secondary" id="btn-endless">ENDLESS SURVIVAL MODE</button>
+          <button class="btn btn-secondary" id="btn-bossrush">BOSS RUSH MODE</button>
+          <button class="btn btn-secondary" id="btn-multiplayer">MULTIPLAYER ARENA (PvP)</button>
+          <button class="btn btn-secondary" id="btn-garage">ROBOT GARAGE &amp; CUSTOMIZATION</button>
           <button class="btn btn-secondary" id="btn-level-select">SELECT SECTOR (1–10)</button>
           <button class="btn btn-secondary" id="btn-hangar">SQUAD HANGAR &amp; UPGRADES</button>
           <button class="btn btn-ghost" id="btn-how-to">CONTROLS &amp; TACTICS</button>
@@ -737,6 +741,122 @@
         </div>
         <div class="hangar-note">Recruit new robot classes to your active squad (up to 4 deployable units) and upgrade their combat systems.</div>
         <div id="hangar-grid" class="hangar-grid"></div>
+      </div>
+    </div>
+
+    <!-- MULTIPLAYER ARENA LOBBY -->
+    <div id="screen-multiplayer" class="screen overlay-screen hidden">
+      <div class="menu-card wide-card">
+        <div class="card-header">
+          <div>
+            <div class="logo-tag">REAL-TIME PvP ARENA</div>
+            <h2>MULTIPLAYER ARENA</h2>
+          </div>
+          <div class="hangar-wallet">
+            <span id="mp-conn-status" class="wallet-pill">Disconnected</span>
+            <button class="btn btn-ghost" id="btn-mp-back">BACK</button>
+          </div>
+        </div>
+        <div class="mp-grid">
+          <div class="mp-panel">
+            <h4>PLAYER PROFILE</h4>
+            <div class="mp-form-row">
+              <input id="mp-username" type="text" maxlength="16" placeholder="Username (e.g. AcePilot)" class="mp-input" />
+              <select id="mp-bot-select" class="mp-input">
+                <option value="commander">Commander</option>
+                <option value="assault">Assault Bot</option>
+                <option value="shield">Shield Bot</option>
+                <option value="sniper">Sniper Bot</option>
+                <option value="medic">Medic Bot</option>
+                <option value="heavy">Heavy Bot</option>
+              </select>
+              <button class="btn btn-primary" id="btn-mp-connect">CONNECT</button>
+            </div>
+            <div id="mp-profile-stats" class="garage-stats-box" style="margin-top:10px;"></div>
+            <h4 style="margin-top:12px;">ARENA LEADERBOARD</h4>
+            <div id="mp-leaderboard" class="mp-list"></div>
+            <h4 style="margin-top:12px;">MATCH HISTORY</h4>
+            <div id="mp-history" class="mp-list"></div>
+          </div>
+
+          <div class="mp-panel">
+            <h4>MATCHMAKING &amp; ROOMS</h4>
+            <div class="mp-form-row">
+              <select id="mp-mode" class="mp-input">
+                <option value="1v1">1v1 Duel</option>
+                <option value="2v2">2v2 Team Battle</option>
+                <option value="ffa">Free For All (4P)</option>
+              </select>
+              <select id="mp-map" class="mp-input">
+                <option value="neonCity">Neon City Arena</option>
+                <option value="desertZone">Desert Combat Zone</option>
+                <option value="industrialFactory">Industrial Robot Factory</option>
+              </select>
+            </div>
+            <div class="mp-form-row" style="margin-top:8px;">
+              <button class="btn btn-primary" id="btn-mp-quick">QUICK MATCH</button>
+              <button class="btn btn-secondary" id="btn-mp-create">CREATE ROOM</button>
+            </div>
+            <div class="mp-form-row" style="margin-top:8px;">
+              <input id="mp-room-code" type="text" maxlength="6" placeholder="ROOM CODE" class="mp-input" style="text-transform:uppercase" />
+              <button class="btn btn-secondary" id="btn-mp-join">JOIN CODE</button>
+            </div>
+            <div id="mp-room-box" class="mp-room-box hidden">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>ROOM: <span id="mp-active-code" class="neon-cyan"></span></strong>
+                <button class="btn btn-primary" id="btn-mp-start">START MATCH</button>
+              </div>
+              <div id="mp-room-players" style="margin-top:8px;font-size:13px;"></div>
+            </div>
+            <div id="mp-error" style="color:#ff8fa3;font-size:12px;margin-top:8px;min-height:16px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROBOT GARAGE & CUSTOMIZATION SCREEN -->
+    <div id="screen-garage" class="screen overlay-screen hidden">
+      <div class="menu-card wide-card">
+        <div class="card-header">
+          <div>
+            <div class="logo-tag">MECH BAY &amp; CUSTOMIZATION</div>
+            <h2>ROBOT GARAGE</h2>
+          </div>
+          <div class="hangar-wallet">
+            <span class="wallet-pill"><i class="dot dot-gold"></i> <span id="garage-coins">0</span> Coins</span>
+            <button class="btn btn-secondary" id="btn-daily-reward">DAILY REWARD</button>
+            <button class="btn btn-ghost" id="btn-garage-back">BACK</button>
+          </div>
+        </div>
+        <div class="garage-layout">
+          <div class="garage-left">
+            <div class="garage-preview-box">
+              <canvas id="garage-preview-canvas" width="220" height="220"></canvas>
+              <div id="garage-bot-title" class="neon-cyan" style="font-weight:800;font-size:16px;margin-top:6px;">COMMANDER</div>
+              <button class="btn btn-secondary" id="btn-set-fav" style="margin-top:8px;width:100%;font-size:12px;">SET AS FAVOURITE</button>
+            </div>
+            <div id="garage-bot-tabs" class="garage-bot-tabs"></div>
+            <div id="garage-stats-box" class="garage-stats-box"></div>
+          </div>
+          <div class="garage-right">
+            <div class="garage-section">
+              <h4>4-CATEGORY UPGRADES</h4>
+              <div id="garage-upgrades" class="garage-upgrades-grid"></div>
+            </div>
+            <div class="garage-section">
+              <h4>SKINS, WEAPONS, COLORS &amp; ABILITIES</h4>
+              <div id="garage-custom-tabs" class="garage-custom-tabs">
+                <button class="icon-btn active" data-ctab="skins">SKINS (10)</button>
+                <button class="icon-btn" data-ctab="weapons">WEAPONS</button>
+                <button class="icon-btn" data-ctab="neonColors">NEON COLORS</button>
+                <button class="icon-btn" data-ctab="victoryAnims">VICTORY FX</button>
+                <button class="icon-btn" data-ctab="abilities">ABILITIES</button>
+                <button class="icon-btn" data-ctab="achievements">ACHIEVEMENTS</button>
+              </div>
+              <div id="garage-custom-grid" class="garage-custom-grid"></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -956,9 +1076,11 @@
   <!-- Playable Game Modules -->
   <script defer src="js/audio.js"></script>
   <script defer src="js/data.js"></script>
+  <script defer src="js/campaign_50.js"></script>
   <script defer src="js/entities.js"></script>
   <script defer src="js/levels.js"></script>
   <script defer src="js/engine.js"></script>
+  <script defer src="js/multiplayer.js"></script>
   <script defer src="js/ui.js"></script>
 </body>
 

@@ -1,0 +1,278 @@
+window.RobotSquad = window.RobotSquad || {};
+
+window.RobotSquad.Multiplayer = (() => {
+  const { Audio, Entities, SaveManager } = window.RobotSquad;
+
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+
+  let ws = null;
+  let playerId = null;
+  let reconnectToken = null;
+  let currentRoomCode = null;
+  let activeMap = null;
+  let activeMode = '1v1';
+  let inMatch = false;
+  let rafId = null;
+  let snapshot = null;
+
+  const keys = {};
+  const mouse = { x: 0, y: 0, down: false };
+  const cam = { x: 0, y: 0 };
+  let specialQueued = false;
+  let onMatchEndCb = null;
+
+  function wsUrl() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${proto}//${location.host}`;
+  }
+
+  function setStatus(text, ok) {
+    const el = document.getElementById('mp-conn-status');
+    el.textContent = text;
+    el.style.color = ok ? '#00ff9d' : '#ff8fa3';
+  }
+
+  function showErr(msg) {
+    document.getElementById('mp-error').textContent = msg || '';
+  }
+
+  function connect(username, botId) {
+    showErr('');
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'auth', username, botId }));
+      return;
+    }
+    setStatus('Connecting...', false);
+    ws = new WebSocket(wsUrl());
+
+    ws.onopen = () => {
+      setStatus('Connected', true);
+      if (reconnectToken && currentRoomCode && inMatch) {
+        ws.send(JSON.stringify({ type: 'reconnect', code: currentRoomCode, token: reconnectToken }));
+      } else {
+        ws.send(JSON.stringify({ type: 'auth', username, botId }));
+      }
+    };
+
+    ws.onmessage = (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+
+      if (msg.type === 'auth_ok') {
+        playerId = msg.playerId;
+        reconnectToken = msg.token;
+        renderProfile(msg.profile, msg.leaderboard);
+      } else if (msg.type === 'joined_room') {
+        currentRoomCode = msg.code;
+        document.getElementById('mp-room-box').classList.remove('hidden');
+        document.getElementById('mp-active-code').textContent = msg.code;
+      } else if (msg.type === 'room_update') {
+        const list = msg.players.map((p) => `<div>[${p.team}] <strong>${p.username}</strong> (${p.botId}) ${p.connected ? '' : '<em>(Disconnected)</em>'}</div>`).join('');
+        document.getElementById('mp-room-players').innerHTML = list;
+      } else if (msg.type === 'match_start' || msg.type === 'reconnected') {
+        activeMap = msg.map;
+        activeMode = msg.mode;
+        inMatch = true;
+        document.getElementById('screen-multiplayer').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('hud-squad-list').innerHTML = '';
+        startRenderLoop();
+      } else if (msg.type === 'state') {
+        snapshot = msg;
+        updateMatchHUD();
+      } else if (msg.type === 'match_end') {
+        inMatch = false;
+        stopRenderLoop();
+        const me = msg.results.find((r) => r.id === playerId) || msg.results[0];
+        if (me) {
+          const save = SaveManager.get();
+          save.coins += me.coinsGain;
+          SaveManager.save();
+        }
+        if (onMatchEndCb) onMatchEndCb(msg, me);
+      } else if (msg.type === 'error') {
+        showErr(msg.message);
+      }
+    };
+
+    ws.onclose = () => {
+      setStatus('Disconnected', false);
+      if (inMatch && currentRoomCode && reconnectToken) {
+        setTimeout(() => connect(username, botId), 1500);
+      }
+    };
+
+    ws.onerror = () => {
+      setStatus('Server Offline', false);
+      showErr('Start the Node server (node server/server.js) to use Online Multiplayer.');
+    };
+  }
+
+  function renderProfile(prof, leaderboard) {
+    if (!prof) return;
+    const kd = prof.deaths ? (prof.kills / prof.deaths).toFixed(2) : prof.kills;
+    document.getElementById('mp-profile-stats').innerHTML = `
+      <div>User: <strong>${prof.username}</strong></div>
+      <div>Level: <strong>${prof.level}</strong> (${prof.xp} XP)</div>
+      <div>W / L: <strong>${prof.wins} / ${prof.losses}</strong></div>
+      <div>K / D: <strong>${kd}</strong> (Streak: ${prof.streak})</div>
+    `;
+    document.getElementById('mp-leaderboard').innerHTML = (leaderboard || []).length
+      ? leaderboard.map((r, i) => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>#${i + 1} ${r.username} (Lv.${r.level})</span><span>${r.wins}W / ${r.kd} KD</span></div>`).join('')
+      : '<div style="color:#8ba0c2">No ranked matches yet.</div>';
+    document.getElementById('mp-history').innerHTML = (prof.history || []).length
+      ? prof.history.map((h) => `<div>${h.won ? 'WIN' : 'LOSS'} • ${h.mode} • ${h.map} (${h.kills}K/${h.deaths}D)</div>`).join('')
+      : '<div style="color:#8ba0c2">No match history yet.</div>';
+  }
+
+  function sendInput() {
+    if (!inMatch || !ws || ws.readyState !== WebSocket.OPEN) return;
+    let dx = 0, dy = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+
+    const me = snapshot && snapshot.players.find((p) => p.id === playerId);
+    const angle = me ? Math.atan2((mouse.y + cam.y) - me.y, (mouse.x + cam.x) - me.x) : 0;
+
+    ws.send(JSON.stringify({
+      type: 'input',
+      dx,
+      dy,
+      angle,
+      fire: mouse.down || !!keys['Space'],
+      special: specialQueued
+    }));
+    specialQueued = false;
+  }
+
+  function updateMatchHUD() {
+    if (!snapshot) return;
+    const me = snapshot.players.find((p) => p.id === playerId);
+    if (me) {
+      document.getElementById('hud-unit-icon').textContent = me.team;
+      document.getElementById('hud-unit-name').textContent = me.username.toUpperCase();
+      document.getElementById('hud-unit-role').textContent = `${me.botId.toUpperCase()} (${me.kills}K / ${me.deaths}D)`;
+      document.getElementById('hud-hp-bar').style.width = `${(me.hp / me.maxHp) * 100}%`;
+      document.getElementById('hud-hp-text').textContent = me.respawnTimer > 0 ? `RESPAWN ${me.respawnTimer}s` : `${me.hp} / ${me.maxHp}`;
+      document.getElementById('hud-en-bar').style.width = `${(me.energy / me.maxEnergy) * 100}%`;
+      document.getElementById('hud-en-text').textContent = `${me.energy} / ${me.maxEnergy}`;
+      document.getElementById('hud-kills').textContent = me.kills;
+    }
+
+    document.getElementById('hud-level-title').textContent = `ARENA // ${activeMap ? activeMap.name.toUpperCase() : 'PvP'}`;
+    const s = Math.ceil(snapshot.timer);
+    document.getElementById('hud-timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    const objEl = document.getElementById('hud-objective-text');
+    if (activeMode === 'ffa') {
+      objEl.textContent = snapshot.players.map((p) => `${p.username}: ${p.kills}`).join(' | ');
+    } else {
+      objEl.textContent = `Team A: ${snapshot.teamScores.A || 0}  vs  Team B: ${snapshot.teamScores.B || 0}`;
+    }
+  }
+
+  function renderArena() {
+    if (!inMatch || !activeMap) return;
+    sendInput();
+
+    ctx.fillStyle = activeMap.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const me = snapshot && snapshot.players.find((p) => p.id === playerId);
+    if (me) {
+      cam.x = Math.max(0, Math.min(Math.max(0, activeMap.w - canvas.width), me.x - canvas.width / 2));
+      cam.y = Math.max(0, Math.min(Math.max(0, activeMap.h - canvas.height), me.y - canvas.height / 2));
+    }
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // Arena Grid
+    ctx.strokeStyle = activeMap.grid;
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= activeMap.w; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, activeMap.h); ctx.stroke();
+    }
+    for (let y = 0; y <= activeMap.h; y += 64) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(activeMap.w, y); ctx.stroke();
+    }
+    ctx.strokeStyle = activeMap.wallGlow;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, activeMap.w - 8, activeMap.h - 8);
+
+    // Obstacles
+    activeMap.obstacles.forEach((o) => {
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = activeMap.wallGlow;
+      ctx.lineWidth = 2;
+      ctx.fillRect(o.x, o.y, o.w, o.h);
+      ctx.strokeRect(o.x, o.y, o.w, o.h);
+    });
+
+    if (snapshot) {
+      snapshot.players.forEach((p) => {
+        if (p.respawnTimer > 0) return;
+        Entities.drawRobotSprite(ctx, {
+          ...p,
+          vx: 0,
+          vy: 0,
+          radius: 17,
+          hitFlash: 0,
+          isEnemy: p.id !== playerId && (activeMode === 'ffa' || (me && p.team !== me.team))
+        }, p.id === playerId);
+
+        ctx.font = 'bold 11px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e8f1ff';
+        ctx.fillText(`${p.username} [${p.team}]`, p.x, p.y - 30);
+      });
+
+      snapshot.projectiles.forEach((pr) => {
+        ctx.fillStyle = pr.color;
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    ctx.restore();
+    rafId = requestAnimationFrame(renderArena);
+  }
+
+  function startRenderLoop() {
+    if (!rafId) rafId = requestAnimationFrame(renderArena);
+  }
+
+  function stopRenderLoop() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (inMatch && e.code === 'KeyE') specialQueued = true;
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+  canvas.addEventListener('mousemove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - r.left;
+    mouse.y = e.clientY - r.top;
+  });
+  canvas.addEventListener('mousedown', (e) => {
+    if (!inMatch) return;
+    if (e.button === 0) mouse.down = true;
+    if (e.button === 2) specialQueued = true;
+  });
+  window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
+
+  return {
+    connect,
+    setOnMatchEnd: (cb) => { onMatchEndCb = cb; },
+    createRoom: (mode, mapId) => ws && ws.send(JSON.stringify({ type: 'create_room', mode, mapId })),
+    joinRoom: (code) => ws && ws.send(JSON.stringify({ type: 'join_room', code })),
+    matchmake: (mode, mapId) => ws && ws.send(JSON.stringify({ type: 'matchmake', mode, mapId })),
+    startMatch: () => ws && ws.send(JSON.stringify({ type: 'start_match' })),
+    leaveMatch: () => { inMatch = false; stopRenderLoop(); }
+  };
+})();

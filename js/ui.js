@@ -1,16 +1,22 @@
 window.RobotSquad = window.RobotSquad || {};
 
 window.RobotSquad.UI = (() => {
-  const { Audio, ROBOT_CLASSES, LEVELS, SaveManager, Engine } = window.RobotSquad;
+  const { Audio, ROBOT_CLASSES, LEVELS, CUSTOMIZATION, SaveManager, Entities, Engine, Multiplayer } = window.RobotSquad;
 
   const screens = {
     title: document.getElementById('screen-title'),
     levels: document.getElementById('screen-levels'),
     hangar: document.getElementById('screen-hangar'),
+    garage: document.getElementById('screen-garage'),
+    multiplayer: document.getElementById('screen-multiplayer'),
     howto: document.getElementById('screen-howto'),
     pause: document.getElementById('screen-pause'),
     result: document.getElementById('screen-result')
   };
+
+  let garageBotId = 'commander';
+  let garageTab = 'skins';
+  let garageRaf = null;
 
   const hud = document.getElementById('hud');
   const touchEl = document.getElementById('touch-controls');
@@ -25,44 +31,88 @@ window.RobotSquad.UI = (() => {
     hideAllScreens();
     hud.classList.add('hidden');
     touchEl.classList.add('hidden');
+    if (garageRaf) { cancelAnimationFrame(garageRaf); garageRaf = null; }
     if (screens[name]) screens[name].classList.remove('hidden');
     if (name === 'title') renderTitleStats();
     if (name === 'levels') renderLevels();
     if (name === 'hangar') renderHangar();
+    if (name === 'garage') renderGarage();
   }
 
   function renderTitleStats() {
     const save = SaveManager.get();
     const totalStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
+    const ngTag = save.newGamePlusUnlocked ? `<button class="icon-btn ${save.newGamePlusActive ? 'active' : ''}" id="btn-ng-toggle">NG+ ${save.newGamePlusActive ? 'ON' : 'OFF'}</button>` : '';
     document.getElementById('title-stats').innerHTML = `
-      <span class="stat-pill">Sector ${save.unlockedLevel} / 10</span>
-      <span class="stat-pill">★ ${totalStars} / 30</span>
+      <span class="stat-pill">Sector ${save.unlockedLevel} / ${LEVELS.length}</span>
+      <span class="stat-pill">★ ${totalStars} / ${LEVELS.length * 3}</span>
       <span class="stat-pill">${save.coins} Coins</span>
       <span class="stat-pill">${save.materials} Materials</span>
+      <span class="stat-pill">Endless Best: ${save.endlessBestScore || 0} (W${save.endlessBestWave || 0})</span>
+      ${ngTag}
     `;
+    const ngBtn = document.getElementById('btn-ng-toggle');
+    if (ngBtn) {
+      ngBtn.addEventListener('click', () => {
+        Audio.click();
+        save.newGamePlusActive = !save.newGamePlusActive;
+        SaveManager.save();
+        renderTitleStats();
+      });
+    }
   }
+
+  let levelPageFilter = 'all';
 
   function renderLevels() {
     const save = SaveManager.get();
     const grid = document.getElementById('levels-grid');
     grid.innerHTML = '';
 
+    // Chapter filter bar for 50-level Campaign Map
+    const filterBar = document.createElement('div');
+    filterBar.style.cssText = 'grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px;';
+    [
+      { id: 'all', label: 'ALL (1–50)' },
+      { id: '1-10', label: 'CH 1–2 (1–10)' },
+      { id: '11-20', label: 'CH 3–4 (11–20)' },
+      { id: '21-30', label: 'CH 5–6 (21–30)' },
+      { id: '31-40', label: 'CH 7–8 (31–40)' },
+      { id: '41-50', label: 'CH 9–10 (41–50)' }
+    ].forEach((f) => {
+      const b = document.createElement('button');
+      b.className = `icon-btn ${levelPageFilter === f.id ? 'active' : ''}`;
+      b.textContent = f.label;
+      b.addEventListener('click', () => {
+        Audio.click();
+        levelPageFilter = f.id;
+        renderLevels();
+      });
+      filterBar.appendChild(b);
+    });
+    grid.appendChild(filterBar);
+
     LEVELS.forEach((lvl) => {
+      if (levelPageFilter !== 'all') {
+        const [lo, hi] = levelPageFilter.split('-').map(Number);
+        if (lvl.id < lo || lvl.id > hi) return;
+      }
       const unlocked = lvl.id <= save.unlockedLevel;
       const stars = save.stars[lvl.id] || 0;
+      const completed = stars > 0;
       const starStr = '★'.repeat(stars) + '☆'.repeat(3 - stars);
 
       const card = document.createElement('div');
       card.className = `level-card ${unlocked ? '' : 'locked'}`;
       card.innerHTML = `
         <div>
-          <div class="level-num">SECTOR ${lvl.id}</div>
+          <div class="level-num">SECTOR ${lvl.id} ${completed ? '• CLEARED' : ''} ${lvl.type === 'boss' ? '• BOSS' : ''}</div>
           <div class="level-name">${lvl.name}</div>
           <div class="level-desc">${lvl.desc}</div>
         </div>
         <div class="level-footer">
           <span class="stars">${unlocked ? starStr : 'LOCKED'}</span>
-          <button class="btn btn-primary" ${unlocked ? '' : 'disabled'}>${unlocked ? 'DEPLOY' : 'LOCKED'}</button>
+          <button class="btn btn-primary" ${unlocked ? '' : 'disabled'}>${completed ? 'REPLAY' : unlocked ? 'DEPLOY' : 'LOCKED'}</button>
         </div>
       `;
       if (unlocked) {
@@ -74,31 +124,276 @@ window.RobotSquad.UI = (() => {
       grid.appendChild(card);
     });
 
-    // Endless Survival Mode Card (unlocked after Level 10)
-    const endlessUnlocked = !!save.endlessUnlocked;
+    // Endless Survival Mode Card (separate playable mode)
     const eCard = document.createElement('div');
-    eCard.className = `level-card ${endlessUnlocked ? '' : 'locked'}`;
+    eCard.className = 'level-card';
     eCard.innerHTML = `
       <div>
-        <div class="level-num">BONUS MODE</div>
+        <div class="level-num">ENDLESS SURVIVAL MODE</div>
         <div class="level-name">Endless Survival</div>
-        <div class="level-desc">Unlocked after defeating OMEGA PRIME. Survive infinite escalating waves!</div>
+        <div class="level-desc">Survive infinite escalating waves! Best: ${save.endlessBestScore || 0} pts (Wave ${save.endlessBestWave || 0})</div>
       </div>
       <div class="level-footer">
-        <span class="stars">${endlessUnlocked ? 'UNLOCKED' : 'LOCKED'}</span>
-        <button class="btn btn-primary" ${endlessUnlocked ? '' : 'disabled'}>${endlessUnlocked ? 'PLAY' : 'LOCKED'}</button>
+        <span class="stars">UNLIMITED</span>
+        <button class="btn btn-primary">PLAY</button>
       </div>
     `;
-    if (endlessUnlocked) {
-      eCard.querySelector('button').addEventListener('click', () => {
+    eCard.querySelector('button').addEventListener('click', () => {
+      Audio.click();
+      hideAllScreens();
+      hud.classList.remove('hidden');
+      if (touchEnabled) touchEl.classList.remove('hidden');
+      Engine.startEndlessMode(onLevelEnd);
+    });
+    grid.appendChild(eCard);
+
+    // Boss Rush Mode Card
+    const bCard = document.createElement('div');
+    bCard.className = 'level-card';
+    bCard.innerHTML = `
+      <div>
+        <div class="level-num">BOSS RUSH MODE</div>
+        <div class="level-name">Boss Rush (9 Bosses)</div>
+        <div class="level-desc">Fight all 9 campaign bosses consecutively across 3 difficulty tiers!</div>
+      </div>
+      <div class="level-footer">
+        <span class="stars">9 BOSSES</span>
+        <button class="btn btn-primary">SELECT</button>
+      </div>
+    `;
+    bCard.querySelector('button').addEventListener('click', () => {
+      Audio.click();
+      openBossRushModal();
+    });
+    grid.appendChild(bCard);
+  }
+
+  function openBossRushModal() {
+    const save = SaveManager.get();
+    const lb = save.bossRushLeaderboard || [];
+    const lbHtml = lb.length
+      ? lb.map((r, i) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><span>#${i + 1} ${r.difficulty}</span><span>${Math.floor(r.time)}s | ${r.score} pts</span></div>`).join('')
+      : '<div style="font-size:12px;color:#8ba0c2">No Boss Rush completions yet.</div>';
+
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(4,8,18,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:85;padding:16px;';
+    modal.innerHTML = `
+      <div style="background:#0b1328;border:1px solid #ff2a55;border-radius:14px;padding:24px;max-width:440px;width:100%;text-align:center;color:#e8f1ff;box-shadow:0 0 40px rgba(255,42,85,0.28);">
+        <div style="font-size:11px;font-weight:800;letter-spacing:2px;color:#ff2a55;margin-bottom:6px;">9 CONSECUTIVE BOSSES</div>
+        <h2 style="margin-bottom:10px;">BOSS RUSH MODE</h2>
+        <p style="font-size:12px;color:#8ba0c2;margin-bottom:14px;">Defeat all 9 bosses to unlock the exclusive <strong style="color:#ffd166;">Omega Commander</strong> skin!</p>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+          <button class="btn btn-primary" data-diff="normal">NORMAL (Standard Strength)</button>
+          <button class="btn btn-secondary" data-diff="hard">HARD (+35% Boss HP, +25% DMG)</button>
+          <button class="btn btn-secondary" style="border-color:#ff2a55;color:#ff8fa3" data-diff="nightmare">NIGHTMARE (+65% HP, +50% DMG, Low Heal)</button>
+        </div>
+        <div style="text-align:left;background:rgba(255,255,255,0.04);padding:10px;border-radius:8px;margin-bottom:14px;">
+          <div style="font-size:11px;font-weight:800;color:#00f0ff;margin-bottom:6px;">LOCAL LEADERBOARD</div>
+          ${lbHtml}
+        </div>
+        <button class="btn btn-ghost" id="rush-cancel" style="width:100%">BACK</button>
+      </div>
+    `;
+    modal.querySelectorAll('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const diff = btn.getAttribute('data-diff');
+        modal.remove();
         Audio.click();
         hideAllScreens();
         hud.classList.remove('hidden');
         if (touchEnabled) touchEl.classList.remove('hidden');
-        Engine.startEndlessMode(onLevelEnd);
+        Engine.startBossRushMode(diff, onLevelEnd);
+      });
+    });
+    modal.querySelector('#rush-cancel').addEventListener('click', () => modal.remove());
+    document.body.appendChild(modal);
+  }
+
+  function renderGarage() {
+    const save = SaveManager.get();
+    document.getElementById('garage-coins').textContent = save.coins;
+
+    // Bot selector tabs (unlocked bots only)
+    const botTabs = document.getElementById('garage-bot-tabs');
+    botTabs.innerHTML = '';
+    save.unlockedBots.forEach((id) => {
+      const b = ROBOT_CLASSES[id];
+      if (!b) return;
+      const btn = document.createElement('button');
+      btn.className = `icon-btn ${id === garageBotId ? 'active' : ''}`;
+      btn.textContent = b.short;
+      btn.addEventListener('click', () => {
+        Audio.click();
+        garageBotId = id;
+        renderGarage();
+      });
+      botTabs.appendChild(btn);
+    });
+
+    const bot = ROBOT_CLASSES[garageBotId] || ROBOT_CLASSES.commander;
+    const stats = SaveManager.getBotStats(bot.id);
+    const upg = save.upgrades[bot.id] || { dmg: 0, hp: 0, spd: 0, eng: 0 };
+
+    document.getElementById('garage-bot-title').textContent = `${bot.name.toUpperCase()} ${save.favouriteBot === bot.id ? '★ FAV' : ''}`;
+    const favBtn = document.getElementById('btn-set-fav');
+    favBtn.textContent = save.favouriteBot === bot.id ? '★ FAVOURITE LEADER' : 'SET AS FAVOURITE';
+
+    document.getElementById('garage-stats-box').innerHTML = `
+      <div>ATK DMG: <strong>${stats.damage}</strong></div>
+      <div>CRIT: <strong>${Math.round(stats.critChance * 100)}%</strong></div>
+      <div>MAX HP: <strong>${stats.maxHp}</strong></div>
+      <div>DMG RED: <strong>${Math.round(stats.dmgReduction * 100)}%</strong></div>
+      <div>SPEED: <strong>${stats.speed}</strong></div>
+      <div>MAX ENG: <strong>${stats.maxEnergy}</strong></div>
+    `;
+
+    // 4-Category Upgrades
+    const upgWrap = document.getElementById('garage-upgrades');
+    upgWrap.innerHTML = '';
+    [
+      { key: 'dmg', label: 'ATTACK', desc: '+14% DMG, +7% Fire Rate, +5% Crit' },
+      { key: 'hp', label: 'DEFENCE', desc: '+14% Max HP, +5% Armor, +0.5s Shield' },
+      { key: 'spd', label: 'SPEED', desc: '+8% Move Speed, -8% Dash Cooldown' },
+      { key: 'eng', label: 'ENERGY', desc: '+12% Max Energy, -8% Spec CD, +Regen' }
+    ].forEach((cat) => {
+      const lv = upg[cat.key] || 0;
+      const cost = 45 + lv * 35;
+      const card = document.createElement('div');
+      card.className = 'upg-card';
+      card.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-weight:800;">
+          <span class="neon-cyan">${cat.label}</span>
+          <span>Lv.${lv + 1}</span>
+        </div>
+        <div style="color:#8ba0c2;font-size:11px;">${cat.desc}</div>
+        <button class="btn btn-primary" style="padding:6px;font-size:11px;" ${save.coins < cost ? 'disabled' : ''}>UPGRADE (${cost}c)</button>
+      `;
+      card.querySelector('button').addEventListener('click', () => {
+        if (save.coins >= cost) {
+          Audio.shield();
+          save.coins -= cost;
+          upg[cat.key] = lv + 1;
+          save.upgrades[bot.id] = upg;
+          SaveManager.save();
+          renderGarage();
+        }
+      });
+      upgWrap.appendChild(card);
+    });
+
+    // Daily Reward button state
+    const today = new Date().toISOString().slice(0, 10);
+    const dailyBtn = document.getElementById('btn-daily-reward');
+    if (save.lastDailyClaim === today) {
+      dailyBtn.textContent = 'DAILY CLAIMED';
+      dailyBtn.disabled = true;
+    } else {
+      dailyBtn.textContent = 'CLAIM DAILY (+120c)';
+      dailyBtn.disabled = false;
+    }
+
+    // Customization grid
+    const grid = document.getElementById('garage-custom-grid');
+    grid.innerHTML = '';
+    if (garageTab === 'achievements') {
+      const achList = save.achievements || [];
+      const claimed = save.claimedAchievements || [];
+      if (!achList.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;color:#8ba0c2;font-size:12px;">Play Campaign, Endless Survival, or Boss Rush to unlock achievements!</div>';
+      } else {
+        achList.forEach((a) => {
+          const isClaimed = claimed.includes(a);
+          const item = document.createElement('div');
+          item.className = `custom-item ${isClaimed ? 'equipped' : ''}`;
+          item.innerHTML = `
+            <div><strong>${a}</strong><div style="font-size:11px;color:#8ba0c2">Bonus: +50 Coins</div></div>
+            <button class="btn btn-primary" style="padding:5px;font-size:11px;" ${isClaimed ? 'disabled' : ''}>${isClaimed ? 'CLAIMED' : 'CLAIM +50c'}</button>
+          `;
+          if (!isClaimed) {
+            item.querySelector('button').addEventListener('click', () => {
+              Audio.pickup();
+              save.coins += 50;
+              claimed.push(a);
+              save.claimedAchievements = claimed;
+              SaveManager.save();
+              renderGarage();
+            });
+          }
+          grid.appendChild(item);
+        });
+      }
+    } else {
+      const cfgMap = {
+        skins: { list: CUSTOMIZATION.skins, unlKey: 'unlockedSkins', actKey: 'activeSkin' },
+        weapons: { list: CUSTOMIZATION.weapons, unlKey: 'unlockedWeapons', actKey: 'activeWeapon' },
+        neonColors: { list: CUSTOMIZATION.neonColors, unlKey: 'unlockedColors', actKey: 'activeColor' },
+        victoryAnims: { list: CUSTOMIZATION.victoryAnims, unlKey: 'unlockedVictoryAnims', actKey: 'activeVictoryAnim' },
+        abilities: { list: CUSTOMIZATION.abilities, unlKey: 'unlockedAbilities', actKey: 'activeAbility' }
+      }[garageTab];
+
+      const unlockedList = save[cfgMap.unlKey] || [];
+      cfgMap.list.forEach((entry) => {
+        const isUnlocked = unlockedList.includes(entry.id);
+        const isEquipped = save[cfgMap.actKey] === entry.id;
+        const item = document.createElement('div');
+        item.className = `custom-item ${isEquipped ? 'equipped' : ''}`;
+        item.innerHTML = `
+          <div>
+            <strong>${entry.name}</strong>
+            ${entry.rarity ? `<div style="font-size:10px;color:#ffd166">${entry.rarity}</div>` : ''}
+            ${entry.desc ? `<div style="font-size:10px;color:#8ba0c2">${entry.desc}</div>` : ''}
+          </div>
+          <button class="btn ${isEquipped ? 'btn-ghost' : 'btn-primary'}" style="padding:5px;font-size:11px;" ${(!isUnlocked && save.coins < entry.cost) || isEquipped ? 'disabled' : ''}>
+            ${isEquipped ? 'EQUIPPED' : isUnlocked ? 'EQUIP' : `BUY (${entry.cost}c)`}
+          </button>
+        `;
+        item.querySelector('button').addEventListener('click', () => {
+          if (isUnlocked) {
+            Audio.click();
+            save[cfgMap.actKey] = entry.id;
+            SaveManager.save();
+            renderGarage();
+          } else if (save.coins >= entry.cost) {
+            Audio.pickup();
+            save.coins -= entry.cost;
+            unlockedList.push(entry.id);
+            save[cfgMap.unlKey] = unlockedList;
+            save[cfgMap.actKey] = entry.id;
+            SaveManager.save();
+            renderGarage();
+          }
+        });
+        grid.appendChild(item);
       });
     }
-    grid.appendChild(eCard);
+
+    // Start animated 2D robot preview
+    const pCanvas = document.getElementById('garage-preview-canvas');
+    const pCtx = pCanvas.getContext('2d');
+    const neonObj = CUSTOMIZATION.neonColors.find((c) => c.id === save.activeColor);
+    const previewUnit = {
+      ...stats,
+      x: 110,
+      y: 110,
+      vx: 60,
+      vy: 0,
+      hp: stats.maxHp,
+      radius: bot.radius * 1.45,
+      skin: save.activeSkin,
+      neonColorHex: neonObj ? neonObj.hex : null,
+      shieldTimer: 0,
+      hitFlash: 0,
+      isEnemy: false
+    };
+    const drawLoop = () => {
+      if (screens.garage.classList.contains('hidden')) return;
+      pCtx.clearRect(0, 0, 220, 220);
+      previewUnit.angle = performance.now() * 0.0014;
+      Entities.drawRobotSprite(pCtx, previewUnit, true);
+      garageRaf = requestAnimationFrame(drawLoop);
+    };
+    if (garageRaf) cancelAnimationFrame(garageRaf);
+    drawLoop();
   }
 
   function renderHangar() {
@@ -191,31 +486,89 @@ window.RobotSquad.UI = (() => {
       grid.appendChild(card);
     });
 
-    // Endless Survival Mode Card (unlocked after Level 10)
-    const endlessUnlocked = !!save.endlessUnlocked;
+    // Endless Survival Mode Card (separate playable mode)
     const eCard = document.createElement('div');
-    eCard.className = `level-card ${endlessUnlocked ? '' : 'locked'}`;
+    eCard.className = 'level-card';
     eCard.innerHTML = `
       <div>
-        <div class="level-num">BONUS MODE</div>
+        <div class="level-num">ENDLESS SURVIVAL MODE</div>
         <div class="level-name">Endless Survival</div>
-        <div class="level-desc">Unlocked after defeating OMEGA PRIME. Survive infinite escalating waves!</div>
+        <div class="level-desc">Survive infinite escalating waves! Best: ${save.endlessBestScore || 0} pts (Wave ${save.endlessBestWave || 0})</div>
       </div>
       <div class="level-footer">
-        <span class="stars">${endlessUnlocked ? 'UNLOCKED' : 'LOCKED'}</span>
-        <button class="btn btn-primary" ${endlessUnlocked ? '' : 'disabled'}>${endlessUnlocked ? 'PLAY' : 'LOCKED'}</button>
+        <span class="stars">UNLIMITED</span>
+        <button class="btn btn-primary">PLAY</button>
       </div>
     `;
-    if (endlessUnlocked) {
-      eCard.querySelector('button').addEventListener('click', () => {
+    eCard.querySelector('button').addEventListener('click', () => {
+      Audio.click();
+      hideAllScreens();
+      hud.classList.remove('hidden');
+      if (touchEnabled) touchEl.classList.remove('hidden');
+      Engine.startEndlessMode(onLevelEnd);
+    });
+    grid.appendChild(eCard);
+
+    // Boss Rush Mode Card
+    const bCard = document.createElement('div');
+    bCard.className = 'level-card';
+    bCard.innerHTML = `
+      <div>
+        <div class="level-num">BOSS RUSH MODE</div>
+        <div class="level-name">Boss Rush (9 Bosses)</div>
+        <div class="level-desc">Fight all 9 campaign bosses consecutively across 3 difficulty tiers!</div>
+      </div>
+      <div class="level-footer">
+        <span class="stars">9 BOSSES</span>
+        <button class="btn btn-primary">SELECT</button>
+      </div>
+    `;
+    bCard.querySelector('button').addEventListener('click', () => {
+      Audio.click();
+      openBossRushModal();
+    });
+    grid.appendChild(bCard);
+  }
+
+  function openBossRushModal() {
+    const save = SaveManager.get();
+    const lb = save.bossRushLeaderboard || [];
+    const lbHtml = lb.length
+      ? lb.map((r, i) => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.08)"><span>#${i + 1} ${r.difficulty}</span><span>${Math.floor(r.time)}s | ${r.score} pts</span></div>`).join('')
+      : '<div style="font-size:12px;color:#8ba0c2">No Boss Rush completions yet.</div>';
+
+    const modal = document.createElement('div');
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(4,8,18,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:85;padding:16px;';
+    modal.innerHTML = `
+      <div style="background:#0b1328;border:1px solid #ff2a55;border-radius:14px;padding:24px;max-width:440px;width:100%;text-align:center;color:#e8f1ff;box-shadow:0 0 40px rgba(255,42,85,0.28);">
+        <div style="font-size:11px;font-weight:800;letter-spacing:2px;color:#ff2a55;margin-bottom:6px;">9 CONSECUTIVE BOSSES</div>
+        <h2 style="margin-bottom:10px;">BOSS RUSH MODE</h2>
+        <p style="font-size:12px;color:#8ba0c2;margin-bottom:14px;">Defeat all 9 bosses to unlock the exclusive <strong style="color:#ffd166;">Omega Commander</strong> skin!</p>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
+          <button class="btn btn-primary" data-diff="normal">NORMAL (Standard Strength)</button>
+          <button class="btn btn-secondary" data-diff="hard">HARD (+35% Boss HP, +25% DMG)</button>
+          <button class="btn btn-secondary" style="border-color:#ff2a55;color:#ff8fa3" data-diff="nightmare">NIGHTMARE (+65% HP, +50% DMG, Low Heal)</button>
+        </div>
+        <div style="text-align:left;background:rgba(255,255,255,0.04);padding:10px;border-radius:8px;margin-bottom:14px;">
+          <div style="font-size:11px;font-weight:800;color:#00f0ff;margin-bottom:6px;">LOCAL LEADERBOARD</div>
+          ${lbHtml}
+        </div>
+        <button class="btn btn-ghost" id="rush-cancel" style="width:100%">BACK</button>
+      </div>
+    `;
+    modal.querySelectorAll('[data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const diff = btn.getAttribute('data-diff');
+        modal.remove();
         Audio.click();
         hideAllScreens();
         hud.classList.remove('hidden');
         if (touchEnabled) touchEl.classList.remove('hidden');
-        Engine.startEndlessMode(onLevelEnd);
+        Engine.startBossRushMode(diff, onLevelEnd);
       });
-    }
-    grid.appendChild(eCard);
+    });
+    modal.querySelector('#rush-cancel').addEventListener('click', () => modal.remove());
+    document.body.appendChild(modal);
   }
 
   function launchLevel(levelId) {
@@ -236,10 +589,28 @@ window.RobotSquad.UI = (() => {
     const nextBtn = document.getElementById('btn-next-level');
 
     const save = SaveManager.get();
-    if (res.victory) {
-      if (res.level.id === 10) {
-        tagEl.textContent = 'CAMPAIGN COMPLETE // ALL 10 SECTORS CLEARED';
-        titleEl.textContent = 'MISSION COMPLETE';
+    const isEndless = res.level && res.level.type === 'endless';
+    const isBossRush = res.level && res.level.type === 'bossRush';
+    if (isBossRush) {
+      tagEl.textContent = res.victory ? 'ALL 9 BOSSES DEFEATED' : 'BOSS RUSH FAILED';
+      titleEl.textContent = res.victory ? 'BOSS RUSH VICTORY' : 'DEFEAT';
+      titleEl.className = res.victory ? 'neon-cyan' : 'neon-red';
+      starsEl.textContent = `${res.bossesDefeated} / 9 BOSSES`;
+      nextBtn.classList.add('hidden');
+    } else if (isEndless) {
+      tagEl.textContent = 'ENDLESS SURVIVAL ENDED';
+      titleEl.textContent = 'GAME OVER';
+      titleEl.className = 'neon-cyan';
+      starsEl.textContent = `WAVE ${res.wavesSurvived}`;
+      nextBtn.classList.add('hidden');
+    } else if (res.victory) {
+      if (res.level.id === 50) {
+        tagEl.textContent = 'LEGENDARY CAMPAIGN COMPLETE // ALL 50 SECTORS CLEARED';
+        titleEl.textContent = 'FINAL VICTORY';
+        titleEl.className = 'neon-cyan';
+      } else if (res.level.id === 10) {
+        tagEl.textContent = 'SECTOR 10 CLEARED // ACT I COMPLETE';
+        titleEl.textContent = 'VICTORY';
         titleEl.className = 'neon-cyan';
       } else {
         tagEl.textContent = `SECTOR ${res.level.id} CLEARED`;
@@ -258,7 +629,23 @@ window.RobotSquad.UI = (() => {
 
     const mins = String(Math.floor(res.time / 60)).padStart(2, '0');
     const secs = String(Math.floor(res.time % 60)).padStart(2, '0');
-    const extraCampaign = (res.victory && res.level.id === 10) ? `
+    const extraCampaign = isBossRush ? `
+      <div>Bosses Defeated: <strong>${res.bossesDefeated} / 9</strong></div>
+      <div>Difficulty: <strong style="color:#ff8fa3">${(res.bossRushDiff || 'normal').toUpperCase()}</strong></div>
+      <div style="grid-column:1/-1">Total Damage Dealt: <strong style="color:#00f0ff">${res.totalDamageDealt}</strong></div>
+      ${(res.unlockedRewards && res.unlockedRewards.length) ? `<div style="grid-column:1/-1;color:#ffd166">Unlocked: <strong>${res.unlockedRewards.join(', ')}</strong></div>` : ''}
+    ` : isEndless ? `
+      <div>Waves Survived: <strong>${res.wavesSurvived}</strong></div>
+      <div>Final Score: <strong style="color:#00f0ff">${res.score}</strong></div>
+      <div style="grid-column:1/-1">Personal Best: <strong style="color:#ffd166">${res.bestScore} pts (Wave ${res.bestWave})</strong></div>
+      ${(res.unlockedRewards && res.unlockedRewards.length) ? `<div style="grid-column:1/-1;color:#00ff9d">Unlocked: <strong>${res.unlockedRewards.join(', ')}</strong></div>` : ''}
+    ` : (res.victory && res.level.id === 50) ? `
+      <div>Levels Completed: <strong>50 / 50</strong></div>
+      <div>Bosses Defeated: <strong>${save.bossesDefeated || 8}</strong></div>
+      <div>Total Enemies: <strong>${save.totalKills || res.kills}</strong></div>
+      <div>Final Score: <strong style="color:#00f0ff">${res.score}</strong></div>
+      <div style="grid-column:1/-1;color:#ffd166">LEGENDARY NEW GAME+ UNLOCKED! The God Machine is defeated and the ancient AI network is purged forever.</div>
+    ` : (res.victory && res.level.id === 10) ? `
       <div>Levels Completed: <strong>10 / 10</strong></div>
       <div>Final Score: <strong style="color:#00f0ff">${res.score}</strong></div>
       <div style="grid-column:1/-1">Total Campaign Kills: <strong>${save.totalKills || res.kills}</strong> | Endless Mode Unlocked!</div>
@@ -288,6 +675,100 @@ window.RobotSquad.UI = (() => {
   document.getElementById('btn-play').addEventListener('click', () => {
     Audio.click();
     launchLevel(SaveManager.get().unlockedLevel);
+  });
+  document.getElementById('btn-endless').addEventListener('click', () => {
+    Audio.click();
+    hideAllScreens();
+    hud.classList.remove('hidden');
+    if (touchEnabled) touchEl.classList.remove('hidden');
+    Engine.startEndlessMode(onLevelEnd);
+  });
+  document.getElementById('btn-bossrush').addEventListener('click', () => {
+    Audio.click();
+    openBossRushModal();
+  });
+  document.getElementById('btn-multiplayer').addEventListener('click', () => {
+    Audio.click();
+    showScreen('multiplayer');
+    const uname = document.getElementById('mp-username').value.trim() || 'AcePilot';
+    document.getElementById('mp-username').value = uname;
+    Multiplayer.connect(uname, document.getElementById('mp-bot-select').value);
+  });
+  document.getElementById('btn-mp-back').addEventListener('click', () => {
+    Audio.click();
+    showScreen('title');
+  });
+  document.getElementById('btn-mp-connect').addEventListener('click', () => {
+    Audio.click();
+    Multiplayer.connect(document.getElementById('mp-username').value, document.getElementById('mp-bot-select').value);
+  });
+  document.getElementById('btn-mp-quick').addEventListener('click', () => {
+    Audio.click();
+    Multiplayer.matchmake(document.getElementById('mp-mode').value, document.getElementById('mp-map').value);
+  });
+  document.getElementById('btn-mp-create').addEventListener('click', () => {
+    Audio.click();
+    Multiplayer.createRoom(document.getElementById('mp-mode').value, document.getElementById('mp-map').value);
+  });
+  document.getElementById('btn-mp-join').addEventListener('click', () => {
+    Audio.click();
+    Multiplayer.joinRoom(document.getElementById('mp-room-code').value);
+  });
+  document.getElementById('btn-mp-start').addEventListener('click', () => {
+    Audio.click();
+    Multiplayer.startMatch();
+  });
+  Multiplayer.setOnMatchEnd((msg, me) => {
+    hud.classList.add('hidden');
+    screens.result.classList.remove('hidden');
+    document.getElementById('result-tag').textContent = 'PvP ARENA MATCH COMPLETE';
+    const titleEl = document.getElementById('result-title');
+    titleEl.textContent = me && me.won ? 'VICTORY' : 'DEFEAT';
+    titleEl.className = me && me.won ? 'neon-cyan' : 'neon-red';
+    document.getElementById('result-stars').textContent = me ? `${me.kills}K / ${me.deaths}D` : '';
+    document.getElementById('btn-next-level').classList.add('hidden');
+    document.getElementById('result-stats').innerHTML = me ? `
+      <div>XP Earned: <strong style="color:#00f0ff">+${me.xpGain} XP</strong></div>
+      <div>Coins Earned: <strong style="color:#ffd166">+${me.coinsGain}c</strong></div>
+      <div>Win Streak: <strong>${me.streak}</strong></div>
+      <div>Arena Level: <strong>${me.level}</strong></div>
+    ` : '';
+  });
+  document.getElementById('btn-garage').addEventListener('click', () => {
+    Audio.click();
+    showScreen('garage');
+  });
+  document.getElementById('btn-garage-back').addEventListener('click', () => {
+    Audio.click();
+    showScreen('title');
+  });
+  document.getElementById('btn-set-fav').addEventListener('click', () => {
+    Audio.click();
+    const save = SaveManager.get();
+    save.favouriteBot = garageBotId;
+    SaveManager.save();
+    renderGarage();
+  });
+  document.getElementById('btn-daily-reward').addEventListener('click', () => {
+    const save = SaveManager.get();
+    const today = new Date().toISOString().slice(0, 10);
+    if (save.lastDailyClaim !== today) {
+      Audio.victory();
+      save.lastDailyClaim = today;
+      save.coins += 120;
+      save.materials += 3;
+      SaveManager.save();
+      renderGarage();
+    }
+  });
+  document.querySelectorAll('#garage-custom-tabs [data-ctab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      Audio.click();
+      document.querySelectorAll('#garage-custom-tabs [data-ctab]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      garageTab = btn.getAttribute('data-ctab');
+      renderGarage();
+    });
   });
   document.getElementById('btn-level-select').addEventListener('click', () => {
     Audio.click();
@@ -337,7 +818,19 @@ window.RobotSquad.UI = (() => {
   });
   document.getElementById('btn-restart').addEventListener('click', () => {
     Audio.click();
-    launchLevel(Engine.getCurrentLevelId());
+    if (Engine.getCurrentLevelId() === 99) {
+      hideAllScreens();
+      hud.classList.remove('hidden');
+      if (touchEnabled) touchEl.classList.remove('hidden');
+      Engine.startEndlessMode(onLevelEnd);
+    } else if (Engine.getCurrentLevelId() === 98) {
+      hideAllScreens();
+      hud.classList.remove('hidden');
+      if (touchEnabled) touchEl.classList.remove('hidden');
+      Engine.startBossRushMode(Engine.getBossRushDiff(), onLevelEnd);
+    } else {
+      launchLevel(Engine.getCurrentLevelId());
+    }
   });
   document.getElementById('btn-pause-hangar').addEventListener('click', () => {
     Audio.click();
@@ -372,7 +865,19 @@ window.RobotSquad.UI = (() => {
   });
   document.getElementById('btn-result-retry').addEventListener('click', () => {
     Audio.click();
-    launchLevel(Engine.getCurrentLevelId());
+    if (Engine.getCurrentLevelId() === 99) {
+      hideAllScreens();
+      hud.classList.remove('hidden');
+      if (touchEnabled) touchEl.classList.remove('hidden');
+      Engine.startEndlessMode(onLevelEnd);
+    } else if (Engine.getCurrentLevelId() === 98) {
+      hideAllScreens();
+      hud.classList.remove('hidden');
+      if (touchEnabled) touchEl.classList.remove('hidden');
+      Engine.startBossRushMode(Engine.getBossRushDiff(), onLevelEnd);
+    } else {
+      launchLevel(Engine.getCurrentLevelId());
+    }
   });
   document.getElementById('btn-result-hangar').addEventListener('click', () => {
     Audio.click();

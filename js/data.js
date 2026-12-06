@@ -898,6 +898,46 @@ window.RobotSquad.LEVELS = [
   }
 ];
 
+window.RobotSquad.CUSTOMIZATION = {
+  skins: [
+    { id: 'default', name: 'Standard Issue', rarity: 'Common', color: null, cost: 0 },
+    { id: 'cobalt', name: 'Cobalt Striker', rarity: 'Common', color: '#3b82f6', cost: 60 },
+    { id: 'emerald', name: 'Emerald Recon', rarity: 'Common', color: '#10b981', cost: 75 },
+    { id: 'amber', name: 'Amber Forge', rarity: 'Rare', color: '#f59e0b', cost: 110 },
+    { id: 'crimson', name: 'Crimson Apex', rarity: 'Rare', color: '#ff2a55', cost: 140 },
+    { id: 'violet', name: 'Void Phantom', rarity: 'Rare', color: '#a855f7', cost: 160 },
+    { id: 'gold', name: 'Neon Gold', rarity: 'Epic', color: '#ffd166', cost: 220 },
+    { id: 'omega', name: 'Omega Chrome', rarity: 'Epic', color: '#00f0ff', cost: 260 },
+    { id: 'solar', name: 'Solar Titan', rarity: 'Legendary', color: '#fb923c', cost: 340 },
+    { id: 'omegaCommander', name: 'Omega Commander', rarity: 'Legendary', color: '#fde047', cost: 450 }
+  ],
+  weapons: [
+    { id: 'std', name: 'Standard Barrel', cost: 0 },
+    { id: 'plasma', name: 'Plasma Mk-II', cost: 85 },
+    { id: 'railcore', name: 'Rail-Core', cost: 140 },
+    { id: 'hyper', name: 'Hyper-Edge', cost: 210 }
+  ],
+  neonColors: [
+    { id: 'auto', name: 'Class Default', hex: null, cost: 0 },
+    { id: 'cyan', name: 'Cyber Cyan', hex: '#00f0ff', cost: 40 },
+    { id: 'red', name: 'Neon Crimson', hex: '#ff2a55', cost: 40 },
+    { id: 'green', name: 'Matrix Green', hex: '#00ff9d', cost: 50 },
+    { id: 'gold', name: 'Solar Gold', hex: '#ffd166', cost: 60 },
+    { id: 'purple', name: 'Plasma Violet', hex: '#c084fc', cost: 60 }
+  ],
+  victoryAnims: [
+    { id: 'pulse', name: 'Salute Pulse', cost: 0 },
+    { id: 'spin', name: 'Overdrive Spin', cost: 80 },
+    { id: 'flare', name: 'Orbital Flare', cost: 130 }
+  ],
+  abilities: [
+    { id: 'none', name: 'Class Standard', desc: 'Default tactical passive', cost: 0 },
+    { id: 'vamp', name: 'Nano-Siphon', desc: '+4 HP restored on every kill', cost: 130 },
+    { id: 'overclock', name: 'Rapid Capacitor', desc: '+15% faster weapon firing', cost: 150 },
+    { id: 'aegis', name: 'Reactive Plating', desc: '+10% incoming damage reduction', cost: 170 }
+  ]
+};
+
 window.RobotSquad.SaveManager = (() => {
   const KEY = 'robot_squad_save_v1';
 
@@ -905,19 +945,39 @@ window.RobotSquad.SaveManager = (() => {
     return {
       unlockedLevel: 1,
       endlessUnlocked: false,
+      newGamePlusUnlocked: false,
+      newGamePlusActive: false,
       totalKills: 0,
+      bossesDefeated: 0,
+      endlessBestScore: 0,
+      endlessBestWave: 0,
+      unlockedSkins: ['default'],
+      activeSkin: 'default',
+      unlockedWeapons: ['std'],
+      activeWeapon: 'std',
+      unlockedColors: ['auto'],
+      activeColor: 'auto',
+      unlockedVictoryAnims: ['pulse'],
+      activeVictoryAnim: 'pulse',
+      unlockedAbilities: ['none'],
+      activeAbility: 'none',
+      favouriteBot: 'commander',
+      lastDailyClaim: '',
+      claimedAchievements: [],
+      achievements: [],
+      bossRushLeaderboard: [],
       stars: {},
       coins: 50,
       materials: 2,
       unlockedBots: ['commander', 'assault'],
       deployedBots: ['commander', 'assault'],
       upgrades: {
-        commander: { dmg: 0, hp: 0, spd: 0 },
-        assault: { dmg: 0, hp: 0, spd: 0 },
-        shield: { dmg: 0, hp: 0, spd: 0 },
-        sniper: { dmg: 0, hp: 0, spd: 0 },
-        medic: { dmg: 0, hp: 0, spd: 0 },
-        heavy: { dmg: 0, hp: 0, spd: 0 }
+        commander: { dmg: 0, hp: 0, spd: 0, eng: 0 },
+        assault: { dmg: 0, hp: 0, spd: 0, eng: 0 },
+        shield: { dmg: 0, hp: 0, spd: 0, eng: 0 },
+        sniper: { dmg: 0, hp: 0, spd: 0, eng: 0 },
+        medic: { dmg: 0, hp: 0, spd: 0, eng: 0 },
+        heavy: { dmg: 0, hp: 0, spd: 0, eng: 0 }
       }
     };
   }
@@ -953,12 +1013,31 @@ window.RobotSquad.SaveManager = (() => {
     },
     getBotStats: (botId) => {
       const base = window.RobotSquad.ROBOT_CLASSES[botId];
-      const upg = data.upgrades[botId] || { dmg: 0, hp: 0, spd: 0 };
+      const upg = data.upgrades[botId] || { dmg: 0, hp: 0, spd: 0, eng: 0 };
+      const atkLv = upg.dmg || 0;
+      const defLv = upg.hp || 0;
+      const spdLv = upg.spd || 0;
+      const engLv = upg.eng || 0;
+      const ab = data.activeAbility || 'none';
+      const fireMult = Math.pow(0.93, atkLv) * (ab === 'overclock' ? 0.85 : ab === 'rapidMatrix' ? 0.80 : 1);
+      const hpMult = (1 + defLv * 0.14) * (ab === 'godBlessing' ? 1.2 : 1);
+      const dmgMult = (1 + atkLv * 0.14) * (ab === 'godBlessing' ? 1.2 : 1);
+      const spdMult = (1 + spdLv * 0.08) * (ab === 'turboDrive' ? 1.15 : 1);
+      const specMult = Math.pow(0.92, engLv) * (ab === 'omegaPulse' ? 0.80 : 1);
       return {
         ...base,
-        maxHp: Math.round(base.maxHp * (1 + upg.hp * 0.14)),
-        damage: Math.round(base.damage * (1 + upg.dmg * 0.15)),
-        speed: Math.round(base.speed * (1 + upg.spd * 0.08))
+        maxHp: Math.round(base.maxHp * hpMult),
+        damage: Math.round(base.damage * dmgMult),
+        fireRate: Math.max(0.06, +(base.fireRate * fireMult).toFixed(3)),
+        critChance: Math.min(0.60, atkLv * 0.05 + (ab === 'pierceCore' ? 0.15 : 0)),
+        dmgReduction: Math.min(0.55, defLv * 0.05 + (ab === 'aegis' ? 0.10 : ab === 'titanArmor' ? 0.15 : 0)),
+        shieldBonus: defLv * 0.5 + (ab === 'nanoShield' ? 1.5 : 0),
+        speed: Math.round(base.speed * spdMult),
+        dashCdMult: Math.max(0.45, (1 - spdLv * 0.08) * (ab === 'dashMaster' ? 0.70 : 1)),
+        maxEnergy: Math.round(base.maxEnergy * (1 + engLv * 0.12)) + (ab === 'energyCore' ? 35 : 0),
+        specialCooldown: Math.max(2.0, +(base.specialCooldown * specMult).toFixed(2)),
+        energyRegen: 9 + engLv * 1.6 + (ab === 'energyCore' ? 3 : 0),
+        vampHeal: ab === 'vamp' ? 4 : ab === 'bloodLust' ? 8 : 0
       };
     }
   };

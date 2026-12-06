@@ -45,7 +45,27 @@ window.RobotSquad.Engine = (() => {
   let formationMode = 'circle';
   let ultimateCd = 0;
   let lv9BossStage = 0;
+  let combo = 1;
+  let comboTimer = 0;
+  let endlessScore = 0;
+  let newlyUnlocked = [];
+  let bossRushIdx = 0;
+  let bossRushDiff = 'normal';
+  let totalDamageDealt = 0;
+  let bossRushTransition = 0;
+  let bossRushUpgradePending = false;
   let wavePrepTimer = 0;
+
+  const BOSS_RUSH_SEQ = [
+    'factoryGuardian', 'commanderBot', 'megaDestroyerLv5',
+    'eliteHunter', 'cyberMech', 'titanMech',
+    'phantomCommander', 'warlordX', 'omegaPrime'
+  ];
+  const BOSS_RUSH_DIFFS = {
+    normal: { hp: 1.0, dmg: 1.0, spd: 1.0, heal: 0.35, bonus: 300 },
+    hard: { hp: 1.35, dmg: 1.25, spd: 1.1, heal: 0.25, bonus: 600 },
+    nightmare: { hp: 1.65, dmg: 1.5, spd: 1.25, heal: 0.12, bonus: 1000 }
+  };
   let guardCoreMode = false;
   let bossIntroShown = false;
   let core = null;
@@ -112,8 +132,13 @@ window.RobotSquad.Engine = (() => {
 
   function createSquadUnit(botId, x, y) {
     const stats = SaveManager.getBotStats(botId);
+    const save = SaveManager.get();
+    const neonObj = (window.RobotSquad.CUSTOMIZATION.neonColors || []).find((c) => c.id === save.activeColor);
     return {
       ...stats,
+      skin: save.activeSkin || 'default',
+      weaponStyle: save.activeWeapon || 'std',
+      neonColorHex: neonObj ? neonObj.hex : null,
       hp: stats.maxHp,
       energy: stats.maxEnergy,
       x,
@@ -137,12 +162,23 @@ window.RobotSquad.Engine = (() => {
   function spawnEnemy(typeId, x, y) {
     const tpl = ENEMY_TYPES[typeId];
     if (!tpl) return null;
-    // Slight difficulty scaling for later levels
-    const scale = 1 + (currentLevel.id - 1) * 0.04;
+    // Slight difficulty scaling for later levels, or progressive scaling in Endless
+    const isEndless = currentLevel && currentLevel.type === 'endless';
+    const isRush = currentLevel && currentLevel.type === 'bossRush';
+    const save = SaveManager.get();
+    const ngMult = (save.newGamePlusActive && currentLevel.id <= 50) ? 1.45 : 1;
+    const rDiff = BOSS_RUSH_DIFFS[bossRushDiff] || BOSS_RUSH_DIFFS.normal;
+    const rushScale = 1 + bossRushIdx * 0.05;
+    const hpScale = (isRush ? (rDiff.hp * rushScale * (typeId === 'eliteHunter' ? 5.2 : 1)) : isEndless ? (1 + waveIndex * 0.08) : (1 + (currentLevel.id - 1) * 0.025)) * ngMult;
+    const spdScale = isRush ? rDiff.spd : isEndless ? (1 + Math.min(0.6, waveIndex * 0.015)) : 1;
+    const dmgScale = (isRush ? rDiff.dmg : isEndless ? (1 + waveIndex * 0.04) : (1 + (currentLevel.id - 1) * 0.015)) * (ngMult > 1 ? 1.25 : 1);
     const enemy = {
       ...tpl,
-      maxHp: Math.round(tpl.hp * scale),
-      hp: Math.round(tpl.hp * scale),
+      radius: (isRush && typeId === 'eliteHunter') ? 28 : tpl.radius,
+      maxHp: Math.round(tpl.hp * hpScale),
+      hp: Math.round(tpl.hp * hpScale),
+      speed: Math.round(tpl.speed * spdScale),
+      damage: Math.round(tpl.damage * dmgScale),
       x,
       y,
       vx: 0,
@@ -153,7 +189,7 @@ window.RobotSquad.Engine = (() => {
       hitFlash: 0,
       stunTimer: 0,
       isEnemy: true,
-      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot' || tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'factoryGuardian' || tpl.ai === 'cyberMech' || tpl.ai === 'titanMech' || tpl.ai === 'phantomCommander' || tpl.ai === 'warlordX' || tpl.ai === 'omegaPrime',
+      isBoss: isRush || tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot' || tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'factoryGuardian' || tpl.ai === 'cyberMech' || tpl.ai === 'titanMech' || tpl.ai === 'phantomCommander' || tpl.ai === 'warlordX' || tpl.ai === 'omegaPrime' || tpl.ai === 'multiPhaseBoss' || tpl.ai === 'godMachine',
       armorPlates: (tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'titanMech') ? 2 : 0,
       armorHp: tpl.ai === 'megaDestroyerLv5' ? 160 : 0,
       weakPointExposed: false,
@@ -163,8 +199,9 @@ window.RobotSquad.Engine = (() => {
     enemies.push(enemy);
     if (enemy.isBoss) {
       bossRef = enemy;
+      cam.shake = Math.max(cam.shake, 9);
       Audio.bossAlert();
-      showBanner(`WARNING: ${enemy.name} DETECTED`, 3000);
+      showBanner(isRush ? `BOSS ${bossRushIdx + 1}/9: ${enemy.name}` : `WARNING: ${enemy.name} DETECTED`, 3000);
     }
     return enemy;
   }
@@ -200,6 +237,14 @@ window.RobotSquad.Engine = (() => {
     formationMode = 'circle';
     ultimateCd = 0;
     lv9BossStage = 0;
+    combo = 1;
+    comboTimer = 0;
+    endlessScore = 0;
+    newlyUnlocked = [];
+    bossRushIdx = 0;
+    totalDamageDealt = 0;
+    bossRushTransition = 0;
+    bossRushUpgradePending = false;
     wavePrepTimer = 0;
     guardCoreMode = false;
     bossIntroShown = false;
@@ -221,7 +266,11 @@ window.RobotSquad.Engine = (() => {
 
     // Spawn player squad
     const save = SaveManager.get();
-    const deployed = (save.deployedBots && save.deployedBots.length) ? save.deployedBots : ['commander', 'assault'];
+    const deployedRaw = (save.deployedBots && save.deployedBots.length) ? save.deployedBots : ['commander', 'assault'];
+    const fav = save.favouriteBot;
+    const deployed = (fav && deployedRaw.includes(fav))
+      ? [fav, ...deployedRaw.filter((id) => id !== fav)]
+      : deployedRaw;
     const startX = (currentLevel.type === 'defend' || currentLevel.type === 'ambush') ? worldW * 0.5 : 180;
     const startY = currentLevel.type === 'defend' ? worldH * 0.5 + 95 : worldH * 0.5;
     squad = deployed.map((id, idx) => createSquadUnit(id, startX + (idx % 2) * 44, startY + Math.floor(idx / 2) * 44));
@@ -294,11 +343,13 @@ window.RobotSquad.Engine = (() => {
       );
     } else if (currentLevel.type === 'rescue') {
       const cageSpots = [
-        { x: worldW * 0.48, y: worldH * 0.2 },
+        { x: worldW * 0.46, y: worldH * 0.2 },
         { x: worldW * 0.78, y: worldH * 0.5 },
-        { x: worldW * 0.52, y: worldH * 0.82 }
+        { x: worldW * 0.50, y: worldH * 0.82 },
+        { x: worldW * 0.30, y: worldH * 0.24 },
+        { x: worldW * 0.74, y: worldH * 0.22 }
       ];
-      const rescueClasses = ['shield', 'medic', 'sniper'];
+      const rescueClasses = ['shield', 'medic', 'sniper', 'assault', 'heavy'];
       for (let i = 0; i < currentLevel.cageCount; i++) {
         const sp = cageSpots[i % cageSpots.length];
         structures.push({
@@ -314,10 +365,11 @@ window.RobotSquad.Engine = (() => {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
     } else if (currentLevel.type === 'factory') {
       const spots = [
-        { x: worldW * 0.42, y: worldH * 0.22 },
+        { x: worldW * 0.40, y: worldH * 0.22 },
         { x: worldW * 0.78, y: worldH * 0.25 },
         { x: worldW * 0.78, y: worldH * 0.78 },
-        { x: worldW * 0.42, y: worldH * 0.78 }
+        { x: worldW * 0.40, y: worldH * 0.78 },
+        { x: worldW * 0.60, y: worldH * 0.50 }
       ];
       for (let i = 0; i < currentLevel.spawnerCount; i++) {
         structures.push({
@@ -344,6 +396,16 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('turret', worldW - 360, worldH * 0.5 - 140);
       spawnEnemy('turret', worldW - 360, worldH * 0.5 + 140);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -378,6 +440,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -387,8 +459,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -413,6 +489,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -447,6 +533,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -456,8 +552,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -502,6 +602,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -536,6 +646,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -545,8 +665,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -571,6 +695,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -605,6 +739,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -614,8 +758,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -655,6 +803,40 @@ window.RobotSquad.Engine = (() => {
     } else if (currentLevel.type === 'boss') {
       spawnEnemy(currentLevel.bossType, worldW - 260, worldH * 0.5);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    }
+
+    // Chapter environmental hazards & supply pickups for Levels 11-50
+    if (currentLevel.id > 10 && currentLevel.id <= 50) {
+      if (currentLevel.hazard === 'lasers') {
+        movingLasers.push(
+          { baseX: worldW * 0.48, baseY: worldH * 0.5, axis: 'x', amp: 120, speed: 1.5, len: 160, dir: 'v', x1: 0, y1: 0, x2: 0, y2: 0 },
+          { baseX: worldW * 0.72, baseY: worldH * 0.5, axis: 'y', amp: 110, speed: 1.8, len: 160, dir: 'h', x1: 0, y1: 0, x2: 0, y2: 0 }
+        );
+      } else if (currentLevel.hazard === 'crushers') {
+        crushers.push(
+          { x: worldW * 0.42, y: worldH * 0.38, w: 90, h: 90, period: 3.0, active: false },
+          { x: worldW * 0.58, y: worldH * 0.56, w: 90, h: 90, period: 2.8, active: false }
+        );
+      } else if (currentLevel.hazard === 'conveyors') {
+        conveyorBelts.push(
+          { x: worldW * 0.32, y: worldH * 0.35, w: 340, h: 70, vx: 110, vy: 0 },
+          { x: worldW * 0.32, y: worldH * 0.65, w: 340, h: 70, vx: -110, vy: 0 }
+        );
+      }
+      pickups.push(
+        { x: worldW * 0.35, y: worldH * 0.5, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: worldW * 0.65, y: worldH * 0.5, type: 'energy', value: 55, color: '#00f0ff', life: 999 }
+      );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -689,6 +871,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -698,8 +890,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -724,6 +920,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -758,6 +964,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -767,8 +983,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -813,6 +1033,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -847,6 +1077,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -856,8 +1096,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -882,6 +1126,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -916,6 +1170,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -925,8 +1189,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -992,6 +1260,16 @@ window.RobotSquad.Engine = (() => {
       const mega = spawnEnemy('megaDestroyerLv5', 2140, worldH * 0.5);
       if (mega) mega.shielded = true;
       escapeZone = { x: worldW - 140, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1026,6 +1304,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1035,8 +1323,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -1061,6 +1353,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1095,6 +1397,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1104,8 +1416,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -1150,6 +1466,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1184,6 +1510,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1193,8 +1529,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -1219,6 +1559,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1253,6 +1603,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1262,8 +1622,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -1325,6 +1689,16 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('heavyLoader', 1680, 700);
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1359,6 +1733,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1368,8 +1752,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -1394,6 +1782,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1428,6 +1826,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1437,8 +1845,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -1483,6 +1895,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1517,6 +1939,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1526,8 +1958,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -1552,6 +1988,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -1586,6 +2032,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -1595,8 +2051,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -1744,6 +2204,7 @@ window.RobotSquad.Engine = (() => {
     const muzzleX = unit.x + Math.cos(angle) * (unit.radius + 8);
     const muzzleY = unit.y + Math.sin(angle) * (unit.radius + 8);
 
+    const dmgWithCrit = (unit.critChance && Math.random() < unit.critChance) ? Math.round(unit.damage * 1.75) : unit.damage;
     if (unit.weaponType === 'scatter') {
       Audio.shotgun();
       for (let i = -2; i <= 2; i++) {
@@ -1752,9 +2213,9 @@ window.RobotSquad.Engine = (() => {
           x: muzzleX, y: muzzleY,
           vx: Math.cos(a) * unit.projSpeed,
           vy: Math.sin(a) * unit.projSpeed,
-          damage: unit.damage,
+          damage: dmgWithCrit,
           radius: 4,
-          color: unit.color,
+          color: unit.neonColorHex || unit.color,
           rangeLeft: unit.projRange,
           isEnemy: false,
           pierce: 0
@@ -1766,9 +2227,9 @@ window.RobotSquad.Engine = (() => {
         x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * unit.projSpeed,
         vy: Math.sin(angle) * unit.projSpeed,
-        damage: unit.damage,
+        damage: dmgWithCrit,
         radius: 5,
-        color: '#4ade80',
+        color: unit.neonColorHex || '#4ade80',
         rangeLeft: unit.projRange,
         isEnemy: false,
         pierce: 2
@@ -1780,9 +2241,9 @@ window.RobotSquad.Engine = (() => {
         x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * unit.projSpeed,
         vy: Math.sin(angle) * unit.projSpeed,
-        damage: unit.damage,
+        damage: dmgWithCrit,
         radius: 8,
-        color: '#fbbf24',
+        color: unit.neonColorHex || '#fbbf24',
         rangeLeft: unit.projRange,
         isEnemy: false,
         pierce: 0,
@@ -1794,9 +2255,9 @@ window.RobotSquad.Engine = (() => {
         x: muzzleX, y: muzzleY,
         vx: Math.cos(angle) * unit.projSpeed,
         vy: Math.sin(angle) * unit.projSpeed,
-        damage: unit.damage,
+        damage: dmgWithCrit,
         radius: 4.5,
-        color: unit.color,
+        color: unit.neonColorHex || unit.color,
         rangeLeft: unit.projRange,
         isEnemy: false,
         pierce: 0
@@ -1837,9 +2298,10 @@ window.RobotSquad.Engine = (() => {
       addFloatText(unit.x, unit.y - 25, 'MISSILE SALVO!', '#ffd166');
     } else if (unit.id === 'shield') {
       Audio.shield();
+      const dur = 4.5 + (unit.shieldBonus || 0);
       squad.forEach((s) => {
         if (!s.dead && Math.hypot(s.x - unit.x, s.y - unit.y) < 260) {
-          s.shieldTimer = 4.5;
+          s.shieldTimer = dur;
         }
       });
       addFloatText(unit.x, unit.y - 25, 'AEGIS DOME!', '#38bdf8');
@@ -1903,6 +2365,7 @@ window.RobotSquad.Engine = (() => {
     }
     const finalDmg = e.weakPointExposed ? dmg * 1.65 : dmg;
     e.hp -= finalDmg;
+    totalDamageDealt += Math.round(finalDmg);
     e.hitFlash = 0.08;
     addFloatText(e.x, e.y - e.radius - 8, `${e.weakPointExposed ? 'CRIT ' : ''}-${Math.round(finalDmg)}`, e.weakPointExposed ? '#ff2a55' : '#ffd166');
   }
@@ -1922,7 +2385,8 @@ window.RobotSquad.Engine = (() => {
       addFloatText(u.x, u.y - u.radius - 10, u.dashInvuln > 0 ? 'DODGED!' : 'SHIELDED', '#38bdf8');
       return;
     }
-    u.hp -= dmg;
+    const reduced = Math.max(1, dmg * (1 - (u.dmgReduction || 0)));
+    u.hp -= reduced;
     u.hitFlash = 0.1;
     Audio.hit();
     if (u.hp <= 0) {
@@ -1983,7 +2447,7 @@ window.RobotSquad.Engine = (() => {
 
   function dashUnit(u) {
     if (!u || u.dead || (u.dashCd && u.dashCd > 0)) return;
-    u.dashCd = 2.0;
+    u.dashCd = 2.0 * (u.dashCdMult || 1);
     u.dashInvuln = 0.28;
     const a = Math.hypot(u.vx, u.vy) > 20 ? Math.atan2(u.vy, u.vx) : u.angle;
     u.x = Math.max(u.radius + 10, Math.min(worldW - u.radius - 10, u.x + Math.cos(a) * 115));
@@ -2023,9 +2487,35 @@ window.RobotSquad.Engine = (() => {
     addFloatText(leader.x, leader.y - 30, 'SQUAD RALLY!', '#00f0ff');
   }
 
+  function grantAchievement(name) {
+    const save = SaveManager.get();
+    if (!save.achievements) save.achievements = [];
+    if (!save.achievements.includes(name)) {
+      save.achievements.push(name);
+      newlyUnlocked.push(name);
+      showBanner(`ACHIEVEMENT UNLOCKED: ${name.toUpperCase()}!`, 2400);
+    }
+  }
+
+  function unlockSkin(skinId, label) {
+    const save = SaveManager.get();
+    if (!save.unlockedSkins) save.unlockedSkins = ['default'];
+    if (!save.unlockedSkins.includes(skinId)) {
+      save.unlockedSkins.push(skinId);
+      save.activeSkin = skinId;
+      squad.forEach((s) => { s.skin = skinId; });
+      newlyUnlocked.push(`Skin: ${label}`);
+      showBanner(`MILESTONE SKIN UNLOCKED: ${label.toUpperCase()}!`, 2600);
+    }
+  }
+
   function update(dt) {
     elapsed += dt;
     ultimateCd = Math.max(0, ultimateCd - dt);
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) combo = 1;
+    }
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
 
     // Spawn queue processing (paused during wavePrepTimer countdown)
@@ -2135,7 +2625,7 @@ window.RobotSquad.Engine = (() => {
       u.hitFlash = Math.max(0, u.hitFlash - dt);
       u.dashCd = Math.max(0, (u.dashCd || 0) - dt);
       u.dashInvuln = Math.max(0, (u.dashInvuln || 0) - dt);
-      u.energy = Math.min(u.maxEnergy, u.energy + dt * 9);
+      u.energy = Math.min(u.maxEnergy, u.energy + dt * (u.energyRegen || 9));
 
       const spd = u.speed * (u.boostTimer > 0 ? 1.3 : 1);
 
@@ -2268,6 +2758,29 @@ window.RobotSquad.Engine = (() => {
       });
     });
 
+    // Generic conveyor belts & crushers update (used by Level 6 and Levels 11-50)
+    if (currentLevel.type !== 'factoryRun') {
+      conveyorBelts.forEach((b) => {
+        squad.forEach((u) => {
+          if (!u.dead && u.x > b.x && u.x < b.x + b.w && u.y > b.y && u.y < b.y + b.h) {
+            u.x += b.vx * dt; u.y += b.vy * dt;
+          }
+        });
+      });
+      crushers.forEach((cr) => {
+        cr.active = (elapsed % cr.period) > (cr.period * 0.72);
+        if (!cr.active) return;
+        squad.forEach((u) => {
+          if (!u.dead && !(u.laserCd > 0) && u.x > cr.x && u.x < cr.x + cr.w && u.y > cr.y && u.y < cr.y + cr.h) {
+            u.laserCd = 0.6;
+            damageSquadUnit(u, 22);
+            cam.shake = Math.max(cam.shake, 5);
+            explode(u.x, u.y, '#f59e0b', 10, 140);
+          }
+        });
+      });
+    }
+
     // Level 10: Generators, Omega Shield Switch, Boss Intro & Final Escape
     if (currentLevel.type === 'finalWar') {
       structures.forEach((st) => {
@@ -2312,19 +2825,69 @@ window.RobotSquad.Engine = (() => {
       }
     }
 
+    // Boss Rush Mode consecutive boss progression + upgrade modal every 2 bosses
+    if (currentLevel.type === 'bossRush' && !bossRef && enemies.length === 0 && !bossRushUpgradePending) {
+      if (bossRushTransition <= 0 && bossRushIdx < BOSS_RUSH_SEQ.length) {
+        bossRushIdx++;
+        if (bossRushIdx < BOSS_RUSH_SEQ.length) {
+          const rDiff = BOSS_RUSH_DIFFS[bossRushDiff] || BOSS_RUSH_DIFFS.normal;
+          squad.forEach((s) => {
+            if (!s.dead) s.hp = Math.min(s.maxHp, s.hp + Math.round(s.maxHp * rDiff.heal));
+          });
+          if (bossRushIdx % 2 === 0) {
+            openBossRushUpgradeModal();
+          } else {
+            bossRushTransition = 1.6;
+            showBanner(`BOSS ${bossRushIdx}/9 DEFEATED! PREPARING NEXT ARENA...`, 1600);
+          }
+        }
+      } else if (bossRushTransition > 0) {
+        bossRushTransition -= dt;
+        if (bossRushTransition <= 0 && bossRushIdx < BOSS_RUSH_SEQ.length) {
+          spawnEnemy(BOSS_RUSH_SEQ[bossRushIdx], worldW - 260, worldH * 0.5);
+        }
+      }
+    }
+
     // Endless Survival Mode wave spawning
     if (currentLevel.type === 'endless' && spawnQueue.length === 0 && enemies.length === 0) {
+      const clearedWave = waveIndex + 1;
+      const bonus = 15 + clearedWave * 5;
+      runCoins += bonus;
+      endlessScore += clearedWave * 150;
       waveIndex++;
-      const count = 5 + waveIndex * 2;
-      const pool = ['scout', 'trooper', 'interceptor', 'flanker', 'heavyAssaultMech', 'eliteHunter'];
+      const w = waveIndex + 1;
+
+      if (w >= 10) unlockSkin('gold', 'Neon Gold');
+      if (w >= 20) unlockSkin('crimson', 'Crimson Apex');
+      if (w >= 30) unlockSkin('omega', 'Omega Chrome');
+      if (w >= 10) grantAchievement('Wave 10 Survivor');
+      if (w >= 20) grantAchievement('Wave 20 Legend');
+
+      const pool = w <= 5
+        ? ['scout', 'trooper', 'drone', 'workerBot']
+        : w <= 10
+          ? ['interceptor', 'flanker', 'weldingDrone', 'sniperDrone']
+          : w <= 20
+            ? ['suppressor', 'heavyLoader', 'securityMech', 'stealthAssassin', 'plasmaShooter']
+            : ['heavyAssaultMech', 'tankBot', 'shieldGuardian', 'rocketBot', 'eliteHunter'];
+
+      const count = 5 + Math.min(18, Math.floor(w * 1.4));
       for (let k = 0; k < count; k++) {
-        spawnQueue.push(pool[Math.floor(Math.random() * Math.min(pool.length, 2 + waveIndex))]);
+        spawnQueue.push(pool[Math.floor(Math.random() * pool.length)]);
       }
-      if (waveIndex % 3 === 0) spawnQueue.push('goliathBoss');
-      showBanner(`ENDLESS WAVE ${waveIndex + 1}!`, 2200);
+      if (w % 5 === 0) spawnQueue.push(w % 2 === 0 ? 'commanderGuard' : 'eliteHunter');
+      if (w % 10 === 0) {
+        const bosses = ['goliathBoss', 'commandUnit', 'eliteDefender', 'cyberMech', 'warlordX', 'omegaPrime'];
+        const b = bosses[(Math.floor(w / 10) - 1) % bosses.length];
+        spawnQueue.push(b);
+      }
+
+      showBanner(`WAVE ${clearedWave} CLEARED (+${bonus}c)! WAVE ${w} INCOMING!`, 2500);
       pickups.push(
-        { x: worldW * 0.5 - 40, y: worldH * 0.5, type: 'hp', value: 50, color: '#00ff9d', life: 30 },
-        { x: worldW * 0.5 + 40, y: worldH * 0.5, type: 'energy', value: 50, color: '#00f0ff', life: 30 }
+        { x: worldW * 0.5 - 50, y: worldH * 0.5, type: 'hp', value: 50, color: '#00ff9d', life: 35 },
+        { x: worldW * 0.5 + 50, y: worldH * 0.5, type: 'energy', value: 50, color: '#00f0ff', life: 35 },
+        { x: worldW * 0.5, y: worldH * 0.5 + 55, type: Math.random() < 0.5 ? 'shield' : 'overcharge', value: 6, color: '#ffd166', life: 35 }
       );
     }
 
@@ -2710,6 +3273,18 @@ window.RobotSquad.Engine = (() => {
         kills++;
         runCoins += e.coins;
         runMats += e.mats;
+        const activeUnit = squad[activeIdx];
+        if (activeUnit && !activeUnit.dead && activeUnit.vampHeal) {
+          activeUnit.hp = Math.min(activeUnit.maxHp, activeUnit.hp + activeUnit.vampHeal);
+        }
+        if (currentLevel.type === 'endless') {
+          combo = Math.min(5, combo + 0.5);
+          comboTimer = 3.5;
+          endlessScore += Math.round((e.coins * 15) * combo);
+          if (kills >= 50) grantAchievement('50 Endless Kills');
+          if (combo >= 5) grantAchievement('Combo Master x5');
+          if (e.isBoss) grantAchievement('Boss Slayer');
+        }
 
         // Drop collectibles
         pickups.push({ x: e.x, y: e.y, type: 'coin', value: e.coins, color: '#ffd166', life: 16 });
@@ -2998,6 +3573,56 @@ window.RobotSquad.Engine = (() => {
             });
           }
           if (enemies.length < 6) spawnEnemy('swarmDrone', e.x + 45, e.y);
+        }
+      } else if (e.ai === 'multiPhaseBoss' || e.ai === 'godMachine') {
+        const isGod = e.ai === 'godMachine';
+        const hpRatio = e.hp / e.maxHp;
+        const nextPhase = isGod
+          ? (hpRatio > 0.75 ? 1 : hpRatio > 0.50 ? 2 : hpRatio > 0.25 ? 3 : 4)
+          : (hpRatio > 0.66 ? 1 : hpRatio > 0.33 ? 2 : 3);
+        if (nextPhase !== e.phase) {
+          e.phase = nextPhase;
+          cam.shake = 12;
+          Audio.bossAlert();
+          if ((isGod && e.phase === 4) || (!isGod && e.phase === 3)) {
+            e.weakPointExposed = true;
+            showBanner(`${e.name}: FINAL PHASE — WEAK POINT EXPOSED!`, 2800);
+          } else {
+            showBanner(`${e.name}: PHASE ${e.phase} ENGAGED!`, 2400);
+          }
+        }
+        const spdMult = 1 + (e.phase - 1) * 0.2;
+        if (bestD > 250) {
+          e.vx = Math.cos(angle) * e.speed * spdMult;
+          e.vy = Math.sin(angle) * e.speed * spdMult;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * spdMult * 0.85;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * spdMult * 0.85;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = Math.max(0.5, e.fireRate - (e.phase - 1) * 0.1);
+          const offs = e.phase === 1 ? [-0.16, 0, 0.16] : [-0.28, -0.14, 0, 0.14, 0.28];
+          offs.forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 490, vy: Math.sin(a) * 490,
+              damage: e.damage, radius: 6.5, color: e.color, rangeLeft: 660, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = Math.max(2.6, 4.0 - (e.phase - 1) * 0.4);
+          shockwaves.push({ x: e.x, y: e.y, radius: 32, speed: 280, life: 1.35, maxLife: 1.35, damage: 24, color: e.color, hitSet: new Set() });
+          const ring = isGod ? 16 : 10;
+          for (let k = 0; k < ring; k++) {
+            const a = (k / ring) * Math.PI * 2 + elapsed * 2;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 370, vy: Math.sin(a) * 370,
+              damage: e.damage * 0.85, radius: 6, color: '#ffd166', rangeLeft: 580, isEnemy: true
+            });
+          }
         }
       } else if (e.ai === 'omegaPrime') {
         // Level 10 Final Boss: 4 Unique Combat Phases
@@ -3637,6 +4262,9 @@ window.RobotSquad.Engine = (() => {
           } else if (pk.type === 'shield') {
             s.shieldTimer = Math.max(s.shieldTimer, pk.value);
             addFloatText(pk.x, pk.y, 'COMBAT SHIELD!', '#38bdf8');
+          } else if (pk.type === 'overcharge') {
+            s.boostTimer = Math.max(s.boostTimer, pk.value);
+            addFloatText(pk.x, pk.y, 'OVERCHARGE!', '#ffd166');
           }
           collected = true;
           break;
@@ -3670,7 +4298,17 @@ window.RobotSquad.Engine = (() => {
         if (currentLevel.type === 'defend') {
           wavePrepTimer = 5.0;
           showBanner(`WAVE ${clearedNum} CLEARED! NEXT WAVE IN 5s`, 2600);
-        } else if (currentLevel.type === 'finalWar') {
+        } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
 
@@ -3704,6 +4342,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -3713,8 +4361,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -3739,6 +4391,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -3773,6 +4435,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -3782,8 +4454,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -3828,6 +4504,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -3862,6 +4548,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -3871,8 +4567,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -3897,6 +4597,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -3931,6 +4641,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -3940,8 +4660,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -4041,6 +4765,37 @@ window.RobotSquad.Engine = (() => {
     document.body.appendChild(overlay);
   }
 
+  function openBossRushUpgradeModal() {
+    bossRushUpgradePending = true;
+    state = 'paused';
+    const overlay = document.createElement('div');
+    overlay.id = 'rush-upgrade-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,8,18,0.88);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:85;';
+    overlay.innerHTML = `
+      <div style="background:#0b1328;border:1px solid #ffd166;border-radius:14px;padding:24px;max-width:460px;width:92%;text-align:center;color:#e8f1ff;font-family:Segoe UI,sans-serif;box-shadow:0 0 36px rgba(255,209,102,0.25);">
+        <div style="font-size:11px;font-weight:800;letter-spacing:2px;color:#ffd166;margin-bottom:6px;">BOSS RUSH UPGRADE (${bossRushIdx}/9)</div>
+        <h3 style="margin-bottom:14px;">SELECT TACTICAL UPGRADE</h3>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <button class="btn btn-primary" id="rush-upg-dmg">+25% WEAPON DAMAGE</button>
+          <button class="btn btn-secondary" id="rush-upg-hp">+30% MAX HP &amp; +50% HEAL</button>
+          <button class="btn btn-secondary" id="rush-upg-spd">+15% SPEED &amp; -20% COOLDOWNS</button>
+        </div>
+      </div>
+    `;
+    const applyChoice = (fn) => {
+      Audio.hackSuccess();
+      squad.forEach((s) => { if (!s.dead) fn(s); });
+      overlay.remove();
+      bossRushUpgradePending = false;
+      state = 'playing';
+      bossRushTransition = 1.1;
+    };
+    overlay.querySelector('#rush-upg-dmg').addEventListener('click', () => applyChoice((s) => { s.damage = Math.round(s.damage * 1.25); }));
+    overlay.querySelector('#rush-upg-hp').addEventListener('click', () => applyChoice((s) => { s.maxHp = Math.round(s.maxHp * 1.3); s.hp = Math.min(s.maxHp, s.hp + Math.round(s.maxHp * 0.5)); }));
+    overlay.querySelector('#rush-upg-spd').addEventListener('click', () => applyChoice((s) => { s.speed = Math.round(s.speed * 1.15); s.specialCooldown = Math.max(2.5, s.specialCooldown * 0.8); }));
+    document.body.appendChild(overlay);
+  }
+
   function checkEndConditions() {
     const anyAlive = squad.some((s) => !s.dead);
     if (!anyAlive || (core && core.hp <= 0) || (escapeActive && escapeCountdown <= 0)) {
@@ -4070,6 +4825,8 @@ window.RobotSquad.Engine = (() => {
       won = surviveTimer <= 0;
     } else if (t === 'hq') {
       won = structures.filter((s) => s.kind === 'hq').length === 0;
+    } else if (t === 'bossRush') {
+      won = bossRushIdx >= BOSS_RUSH_SEQ.length && !bossRef && enemies.length === 0;
     } else if (t === 'boss') {
       won = !bossRef && spawnQueue.length === 0 && enemies.length === 0;
     }
@@ -4090,13 +4847,34 @@ window.RobotSquad.Engine = (() => {
       save.coins += runCoins + currentLevel.rewardCoins;
       save.materials += runMats + currentLevel.rewardMats;
       save.totalKills = (save.totalKills || 0) + kills;
-      if (currentLevel.id <= 10) {
+      if (currentLevel.type === 'bossRush') {
+        const rDiff = BOSS_RUSH_DIFFS[bossRushDiff] || BOSS_RUSH_DIFFS.normal;
+        unlockSkin('omegaCommander', 'Omega Commander');
+        grantAchievement('Boss Rush Champion');
+        save.coins += rDiff.bonus;
+        if (!save.bossRushLeaderboard) save.bossRushLeaderboard = [];
+        const finalScore = totalDamageDealt + rDiff.bonus * 5 + Math.max(0, Math.round(600 - elapsed) * 10);
+        save.bossRushLeaderboard.push({
+          difficulty: bossRushDiff.toUpperCase(),
+          time: elapsed,
+          score: finalScore,
+          bosses: 9
+        });
+        save.bossRushLeaderboard.sort((a, b) => b.score - a.score);
+        save.bossRushLeaderboard = save.bossRushLeaderboard.slice(0, 5);
+      }
+      if (currentLevel.type === 'boss' || currentLevel.id === 10 || currentLevel.id === 50) {
+        save.bossesDefeated = (save.bossesDefeated || 0) + 1;
+      }
+      if (currentLevel.id <= 50) {
         save.stars[currentLevel.id] = Math.max(save.stars[currentLevel.id] || 0, stars);
         if (currentLevel.id >= save.unlockedLevel && currentLevel.id < LEVELS.length) {
           save.unlockedLevel = currentLevel.id + 1;
         }
-        if (currentLevel.id === 10) {
-          save.endlessUnlocked = true;
+        if (currentLevel.id >= 10) save.endlessUnlocked = true;
+        if (currentLevel.id === 50) {
+          save.newGamePlusUnlocked = true;
+          grantAchievement('God Machine Slayer (50/50)');
         }
       }
       SaveManager.save();
@@ -4104,18 +4882,32 @@ window.RobotSquad.Engine = (() => {
       const save = SaveManager.get();
       save.coins += Math.floor(runCoins * 0.5);
       save.totalKills = (save.totalKills || 0) + kills;
+      if (currentLevel.type === 'endless') {
+        save.coins += Math.floor(runCoins * 0.5); // Full coins earned in Endless!
+        save.endlessBestWave = Math.max(save.endlessBestWave || 0, waveIndex + 1);
+        save.endlessBestScore = Math.max(save.endlessBestScore || 0, endlessScore);
+        if (endlessScore >= 5000) grantAchievement('Endless Champion');
+      }
       SaveManager.save();
     }
 
     if (onLevelEndCallback) {
+      const save = SaveManager.get();
       onLevelEndCallback({
         victory,
         level: currentLevel,
         stars,
         kills,
-        score: kills * 120 + runCoins * 10 + (victory ? currentLevel.id * 500 : 0),
+        bossesDefeated: currentLevel.type === 'bossRush' ? Math.min(9, bossRushIdx) : 0,
+        totalDamageDealt,
+        bossRushDiff,
+        wavesSurvived: waveIndex + 1,
+        bestScore: save.endlessBestScore || 0,
+        bestWave: save.endlessBestWave || 0,
+        unlockedRewards: newlyUnlocked,
+        score: currentLevel.type === 'endless' ? endlessScore : (kills * 120 + runCoins * 10 + (victory ? currentLevel.id * 500 : 0)),
         squadNames: squad.map((s) => s.name),
-        coins: victory ? runCoins + currentLevel.rewardCoins : Math.floor(runCoins * 0.5),
+        coins: (victory || currentLevel.type === 'endless') ? runCoins + (victory ? currentLevel.rewardCoins : 0) : Math.floor(runCoins * 0.5),
         mats: victory ? runMats + currentLevel.rewardMats : 0,
         time: elapsed
       });
@@ -4151,6 +4943,16 @@ window.RobotSquad.Engine = (() => {
       }
     } else if (currentLevel.type === 'rescue') {
       objEl.textContent = `Destroy Energy Cages (${currentLevel.cageCount - structures.length}/${currentLevel.cageCount} rescued)`;
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4185,6 +4987,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4194,8 +5006,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -4220,6 +5036,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4254,6 +5080,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4263,8 +5099,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -4309,6 +5149,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4343,6 +5193,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4352,8 +5212,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -4378,6 +5242,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4412,6 +5286,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4421,8 +5305,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -4484,6 +5372,16 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('heavyLoader', 1680, 700);
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4518,6 +5416,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4527,8 +5435,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -4553,6 +5465,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4587,6 +5509,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4596,8 +5528,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -4642,6 +5578,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4676,6 +5622,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4685,8 +5641,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -4711,6 +5671,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4745,6 +5715,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4754,8 +5734,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -4801,6 +5785,16 @@ window.RobotSquad.Engine = (() => {
       objEl.textContent = `Survive the Ambush: ${Math.ceil(surviveTimer)}s remaining`;
     } else if (currentLevel.type === 'hq') {
       objEl.textContent = 'Destroy the Crimson Citadel HQ';
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4835,6 +5829,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4844,8 +5848,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -4870,6 +5878,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4904,6 +5922,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -4913,8 +5941,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -4959,6 +5991,16 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -4993,6 +6035,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -5002,8 +6054,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // Area 2: 3 Enemy Command Vehicles
@@ -5028,6 +6084,16 @@ window.RobotSquad.Engine = (() => {
         { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
         { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
       );
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       // Area 1 & 3: 5 Elite Enemy Waves
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -5062,6 +6128,16 @@ window.RobotSquad.Engine = (() => {
 
       // Area 7: Final Escape Exit
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
+    } else if (currentLevel.type === 'endless') {
+      spawnQueue = ['scout', 'scout', 'trooper', 'drone', 'workerBot'];
+      pickups.push(
+        { x: worldW * 0.5 - 80, y: worldH * 0.5, type: 'energy', value: 40, color: '#00f0ff', life: 60 },
+        { x: worldW * 0.5 + 80, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 60 }
+      );
     } else if (currentLevel.type === 'finalWar') {
       const gensLeft = structures.filter((s) => s.kind === 'generator').length;
       const sw = structures.find((s) => s.kind === 'omegaSwitch');
@@ -5071,8 +6147,12 @@ window.RobotSquad.Engine = (() => {
       } else {
         objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
       }
+    } else if (currentLevel.type === 'bossRush') {
+      spawnEnemy(BOSS_RUSH_SEQ[0], worldW - 260, worldH * 0.5);
+    } else if (currentLevel.type === 'bossRush') {
+      objEl.textContent = `BOSS RUSH (${bossRushDiff.toUpperCase()}) — Boss ${Math.min(9, bossRushIdx + 1)}/9 | DMG: ${totalDamageDealt}`;
     } else if (currentLevel.type === 'endless') {
-      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+      objEl.textContent = `Wave ${waveIndex + 1} | Score: ${endlessScore} | Combo: x${combo.toFixed(1)} | Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'invasion') {
       const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
       const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
@@ -5351,9 +6431,31 @@ window.RobotSquad.Engine = (() => {
     });
   }
 
+  function startBossRushMode(difficulty, onEnd) {
+    bossRushDiff = difficulty || 'normal';
+    const rushCfg = {
+      id: 98,
+      name: 'Boss Rush',
+      subtitle: '9 consecutive bosses',
+      type: 'bossRush',
+      theme: { bg: '#110617', grid: 'rgba(255,42,85,0.11)', wall: '#31102a', wallGlow: '#ff2a55' },
+      width: 1900,
+      height: 1300,
+      rewardCoins: 450,
+      rewardMats: 15
+    };
+    LEVELS.push(rushCfg);
+    startLevel(98, (res) => {
+      LEVELS.pop();
+      onEnd(res);
+    });
+  }
+
   return {
     startLevel,
     startEndlessMode,
+    startBossRushMode,
+    getBossRushDiff: () => bossRushDiff,
     pause: () => { if (state === 'playing') state = 'paused'; },
     resume: () => { if (state === 'paused') state = 'playing'; },
     stop: () => { state = 'menu'; },

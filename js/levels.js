@@ -185,6 +185,34 @@ window.RobotSquad.LevelBuilder = (() => {
       ];
     } else if (cfg.type === 'defend') {
       chosen = layouts[2];
+    } else if (cfg.id > 10) {
+      // Varied tactical layouts across Levels 11-50
+      const v = cfg.id % 4;
+      if (v === 0) {
+        chosen = [
+          { x: w * 0.28, y: h * 0.26, w: 100, h: 60 },
+          { x: w * 0.68, y: h * 0.26, w: 100, h: 60 },
+          { x: w * 0.28, y: h * 0.70, w: 100, h: 60 },
+          { x: w * 0.68, y: h * 0.70, w: 100, h: 60 },
+          { x: w * 0.48, y: h * 0.46, w: 80, h: 80 }
+        ];
+      } else if (v === 1) {
+        chosen = [
+          { x: w * 0.34, y: h * 0.20, w: 50, h: 160 },
+          { x: w * 0.64, y: h * 0.20, w: 50, h: 160 },
+          { x: w * 0.34, y: h * 0.64, w: 50, h: 160 },
+          { x: w * 0.64, y: h * 0.64, w: 50, h: 160 }
+        ];
+      } else if (v === 2) {
+        chosen = [
+          { x: w * 0.24, y: h * 0.45, w: 85, h: 85 },
+          { x: w * 0.72, y: h * 0.45, w: 85, h: 85 },
+          { x: w * 0.48, y: h * 0.22, w: 120, h: 48 },
+          { x: w * 0.48, y: h * 0.72, w: 120, h: 48 }
+        ];
+      } else {
+        chosen = layouts[1];
+      }
     } else {
       chosen = layouts[1];
     }

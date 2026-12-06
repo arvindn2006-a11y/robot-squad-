@@ -1,0 +1,46 @@
+{
+  "profiles": {
+    "TestBeta": {
+      "username": "TestBeta",
+      "xp": 0,
+      "level": 1,
+      "wins": 0,
+      "losses": 0,
+      "kills": 0,
+      "deaths": 0,
+      "streak": 0,
+      "bestStreak": 0,
+      "coinsEarned": 0,
+      "achievements": [],
+      "history": []
+    },
+    "TestAlpha": {
+      "username": "TestAlpha",
+      "xp": 0,
+      "level": 1,
+      "wins": 0,
+      "losses": 0,
+      "kills": 0,
+      "deaths": 0,
+      "streak": 0,
+      "bestStreak": 0,
+      "coinsEarned": 0,
+      "achievements": [],
+      "history": []
+    },
+    "AcePilot": {
+      "username": "AcePilot",
+      "xp": 0,
+      "level": 1,
+      "wins": 0,
+      "losses": 0,
+      "kills": 0,
+      "deaths": 0,
+      "streak": 0,
+      "bestStreak": 0,
+      "coinsEarned": 0,
+      "achievements": [],
+      "history": []
+    }
+  }
+}

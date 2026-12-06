@@ -820,6 +820,148 @@ html, body {
   background: rgba(255, 209, 102, 0.25);
 }
 
+/* ROBOT GARAGE */
+.garage-layout {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 16px;
+}
+.garage-left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.garage-preview-box {
+  background: rgba(5, 10, 24, 0.9);
+  border: 1px solid var(--border-cyan);
+  border-radius: 12px;
+  padding: 12px;
+  text-align: center;
+}
+.garage-bot-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.garage-stats-box {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  padding: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  font-size: 12px;
+}
+.garage-right {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.garage-section h4 {
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--cyan);
+  margin-bottom: 8px;
+}
+.garage-upgrades-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+.upg-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.garage-custom-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.garage-custom-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.custom-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.custom-item.equipped {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.12);
+}
+
+@media (max-width: 780px) {
+  .garage-layout { grid-template-columns: 1fr; }
+  .mp-grid { grid-template-columns: 1fr; }
+}
+
+/* MULTIPLAYER ARENA */
+.mp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.mp-panel {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 12px;
+  padding: 14px;
+}
+.mp-panel h4 {
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--cyan);
+  margin-bottom: 8px;
+}
+.mp-form-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mp-input {
+  flex: 1;
+  min-width: 110px;
+  background: rgba(5, 10, 24, 0.9);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #fff;
+  font-size: 13px;
+}
+.mp-list {
+  background: rgba(5, 10, 24, 0.65);
+  border-radius: 8px;
+  padding: 8px;
+  max-height: 110px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.mp-room-box {
+  margin-top: 12px;
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid var(--cyan);
+  border-radius: 10px;
+  padding: 12px;
+}
+
 @media (max-width: 720px) {
   .hud-player { min-width: 180px; }
   .hud-objective { order: 3; max-width: 100%; width: 100%; }
