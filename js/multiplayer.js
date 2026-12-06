@@ -23,6 +23,8 @@ window.RobotSquad.Multiplayer = (() => {
   let specialQueued = false;
   let onMatchEndCb = null;
 
+  const DEFAULT_REMOTE_WS = 'wss://robot-squad.onrender.com';
+
   function wsUrl() {
     const inputEl = document.getElementById('mp-server-url');
     const typed = inputEl ? inputEl.value.trim() : '';
@@ -36,11 +38,11 @@ window.RobotSquad.Multiplayer = (() => {
       if (inputEl && !inputEl.value) inputEl.value = override;
       return override;
     }
-    if (location.protocol === 'file:' || !location.host) {
+    if (location.protocol === 'file:' || !location.host || location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
       return 'ws://localhost:8765';
     }
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${location.host}`;
+    if (inputEl && !inputEl.value) inputEl.value = DEFAULT_REMOTE_WS;
+    return DEFAULT_REMOTE_WS;
   }
 
   function setStatus(text, ok) {

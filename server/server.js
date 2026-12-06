@@ -598,6 +598,11 @@ setInterval(() => {
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
+  if (urlPath === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
+    return;
+  }
   if (urlPath === '/api/leaderboard') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ leaderboard: getLeaderboard() }));
