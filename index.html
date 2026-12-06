@@ -855,16 +855,6 @@
           <button class="icon-btn" data-stab="profile">PROFILE</button>
         </div>
 
-        <!-- Supabase Config Banner (only shown if env config not yet set) -->
-        <div id="social-cfg-box" class="mp-room-box hidden" style="margin-bottom:12px;">
-          <div style="font-size:12px;margin-bottom:6px;"><strong>Supabase Public Config</strong> (URL &amp; Anon Key only — never paste Service Role Key)</div>
-          <div class="mp-form-row">
-            <input id="cfg-sb-url" type="text" placeholder="https://YOUR_REF.supabase.co" class="mp-input" />
-            <input id="cfg-sb-key" type="text" placeholder="Supabase Anon Public Key" class="mp-input" />
-            <button class="btn btn-primary" id="btn-save-sb-cfg">SAVE &amp; CONNECT</button>
-          </div>
-        </div>
-
         <!-- Auth Gate (Sign Up / Sign In) -->
         <div id="social-auth-gate" class="mp-panel">
           <h4>PLAYER ACCOUNT SIGN IN / REGISTER</h4>
@@ -1192,6 +1182,9 @@
       cyberGrid.classList.remove('active');
       gameShell.classList.remove('hidden');
       window.dispatchEvent(new Event('resize'));
+      if (window.RobotSquad && window.RobotSquad.Social && window.RobotSquad.Social.handleStartupAuth) {
+        window.RobotSquad.Social.handleStartupAuth();
+      }
     }
 
     function startSequence() {

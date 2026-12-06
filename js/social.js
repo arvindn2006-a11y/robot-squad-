@@ -16,6 +16,8 @@ window.RobotSquad.Social = (() => {
   let rtChannel = null;
   let typingTimeout = null;
   let toastTimer = null;
+  let startupAuthMode = false;
+  let initPromise = null;
 
   function showToast(msg) {
     const el = document.getElementById('social-toast');
@@ -45,10 +47,11 @@ window.RobotSquad.Social = (() => {
   }
 
   async function init() {
-    let url = localStorage.getItem('rs_sb_url') || '';
-    let key = localStorage.getItem('rs_sb_anon') || '';
-
-    if (!url || !key) {
+    if (sb) return true;
+    if (initPromise) return initPromise;
+    initPromise = (async () => {
+      let url = '';
+      let key = '';
       const endpoints = ['/api/public-config', 'https://robot-squad.onrender.com/api/public-config'];
       for (const ep of endpoints) {
         try {
@@ -63,22 +66,43 @@ window.RobotSquad.Social = (() => {
           }
         } catch { /* try next endpoint */ }
       }
-    }
 
-    const cfgBox = document.getElementById('social-cfg-box');
-    if (!url || !key || !window.supabase) {
-      if (cfgBox) cfgBox.classList.remove('hidden');
-      return false;
-    }
-    if (cfgBox) cfgBox.classList.add('hidden');
+      if (!url || !key || !window.supabase) {
+        setAuthMsg('Authentication service is currently unavailable. Please try again shortly.');
+        return false;
+      }
 
-    sb = window.supabase.createClient(url, key);
-    const { data: { session } } = await sb.auth.getSession();
-    if (session && session.user) {
-      user = session.user;
-      await onSignedIn();
+      sb = window.supabase.createClient(url, key);
+      const { data: { session } } = await sb.auth.getSession();
+      if (session && session.user) {
+        user = session.user;
+        await onSignedIn();
+      }
+      return true;
+    })();
+    return initPromise;
+  }
+
+  function showAuthScreen(isStartup) {
+    startupAuthMode = !!isStartup;
+    document.getElementById('screen-title').classList.add('hidden');
+    document.getElementById('screen-social').classList.remove('hidden');
+    document.getElementById('social-auth-gate').classList.remove('hidden');
+    document.getElementById('social-authed-body').classList.add('hidden');
+    document.getElementById('social-nav').classList.add('hidden');
+    document.getElementById('btn-social-back').classList.toggle('hidden', startupAuthMode);
+  }
+
+  async function handleStartupAuth() {
+    await init();
+    if (user && myProfile) {
+      // Valid session exists -> open Home screen directly
+      document.getElementById('screen-social').classList.add('hidden');
+      document.getElementById('screen-title').classList.remove('hidden');
+    } else {
+      // No session -> show Sign In / Create Account screen
+      showAuthScreen(true);
     }
-    return true;
   }
 
   async function onSignedIn() {
@@ -110,6 +134,8 @@ window.RobotSquad.Social = (() => {
 
     document.getElementById('social-auth-gate').classList.add('hidden');
     document.getElementById('social-authed-body').classList.remove('hidden');
+    document.getElementById('social-nav').classList.remove('hidden');
+    document.getElementById('btn-social-back').classList.remove('hidden');
 
     // Mark offline messages as delivered upon login
     await sb.from('private_messages')
@@ -119,6 +145,12 @@ window.RobotSquad.Social = (() => {
 
     await refreshAll();
     subscribeRealtime();
+
+    if (startupAuthMode) {
+      startupAuthMode = false;
+      document.getElementById('screen-social').classList.add('hidden');
+      document.getElementById('screen-title').classList.remove('hidden');
+    }
   }
 
   async function refreshAll() {
@@ -582,16 +614,6 @@ window.RobotSquad.Social = (() => {
   }
 
   // Wire UI Events
-  document.getElementById('btn-save-sb-cfg').addEventListener('click', async () => {
-    const u = document.getElementById('cfg-sb-url').value.trim();
-    const k = document.getElementById('cfg-sb-key').value.trim();
-    if (u && k) {
-      localStorage.setItem('rs_sb_url', u);
-      localStorage.setItem('rs_sb_anon', k);
-      await init();
-    }
-  });
-
   document.getElementById('btn-auth-signup').addEventListener('click', async () => {
     if (!sb) return setAuthMsg('Configure Supabase URL & Anon Key first.');
     const email = document.getElementById('auth-email').value.trim();
@@ -637,9 +659,8 @@ window.RobotSquad.Social = (() => {
     }
     user = null;
     myProfile = null;
-    document.getElementById('social-auth-gate').classList.remove('hidden');
-    document.getElementById('social-authed-body').classList.add('hidden');
     document.getElementById('social-my-status').textContent = 'Signed Out';
+    showAuthScreen(true);
   });
 
   document.querySelectorAll('#social-nav [data-stab]').forEach((btn) => {
@@ -710,5 +731,5 @@ window.RobotSquad.Social = (() => {
     }
   });
 
-  return { init, switchTab };
+  return { init, switchTab, handleStartupAuth };
 })();
