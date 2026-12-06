@@ -71,6 +71,11 @@ window.RobotSquad.Social = (() => {
         } catch { /* try next endpoint */ }
       }
 
+      if (!url || !key) {
+        url = 'https://givawytjayvphhztvfba.supabase.co';
+        key = 'sb_publishable_PxdkjMt1UJEjjPEB7gN7sg_hBEIxukE';
+      }
+
       if (!url || !key || !window.supabase) {
         initPromise = null;
         setAuthMsg('Authentication service is currently unavailable. Please try again shortly.');
