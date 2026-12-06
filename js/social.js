@@ -52,7 +52,11 @@ window.RobotSquad.Social = (() => {
     initPromise = (async () => {
       let url = '';
       let key = '';
-      const endpoints = ['/api/public-config', 'https://robot-squad.onrender.com/api/public-config'];
+      const endpoints = [
+        '/api/public-config',
+        'https://robot-squad.onrender.com/api/public-config',
+        'https://robot-squad-.onrender.com/api/public-config'
+      ];
       for (const ep of endpoints) {
         try {
           const res = await fetch(ep);
@@ -68,6 +72,7 @@ window.RobotSquad.Social = (() => {
       }
 
       if (!url || !key || !window.supabase) {
+        initPromise = null;
         setAuthMsg('Authentication service is currently unavailable. Please try again shortly.');
         return false;
       }
@@ -615,7 +620,8 @@ window.RobotSquad.Social = (() => {
 
   // Wire UI Events
   document.getElementById('btn-auth-signup').addEventListener('click', async () => {
-    if (!sb) return setAuthMsg('Configure Supabase URL & Anon Key first.');
+    if (!sb) await init();
+    if (!sb) return setAuthMsg('Authentication service is still waking up. Please try again in a few seconds.');
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
     const username = document.getElementById('auth-username').value.trim();
@@ -639,7 +645,8 @@ window.RobotSquad.Social = (() => {
   });
 
   document.getElementById('btn-auth-signin').addEventListener('click', async () => {
-    if (!sb) return setAuthMsg('Configure Supabase URL & Anon Key first.');
+    if (!sb) await init();
+    if (!sb) return setAuthMsg('Authentication service is still waking up. Please try again in a few seconds.');
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
     if (!email || !password) return setAuthMsg('Enter your email and password.');
