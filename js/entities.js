@@ -423,6 +423,70 @@ window.RobotSquad.Entities = (() => {
       ctx.fillText(on ? 'TOWER ONLINE' : 'ACTIVATE TOWER', s.x, s.y - s.radius - 10);
       ctx.restore();
       return;
+    } else if (s.kind === 'barrel') {
+      ctx.fillStyle = '#450a0a';
+      ctx.strokeStyle = '#f97316';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    } else if (s.kind === 'secSystem') {
+      ctx.fillStyle = '#1e1b2e';
+      ctx.strokeStyle = '#ff2a55';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-20, -20, 40, 40, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ff2a55';
+      ctx.fillRect(-8, -8, 16, 16);
+      ctx.restore();
+      drawBar(ctx, s.x, s.y - 28, 48, 5, s.hp / s.maxHp, '#ff2a55');
+      return;
+    } else if (s.kind === 'weaponStorage') {
+      ctx.fillStyle = '#2b1218';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-34, -24, 68, 48, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      drawBar(ctx, s.x, s.y - 32, 64, 6, s.hp / s.maxHp, '#f59e0b');
+      return;
+    } else if (s.kind === 'commandComputer') {
+      const col = s.hacked ? '#10b981' : '#00f0ff';
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-28, -20, 56, 40, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.globalAlpha = 0.35 + 0.25 * pulse;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = col;
+      ctx.fillText(s.hacked ? 'CMD HACKED' : 'CENTRAL COMMAND', s.x, s.y - 28);
+      ctx.restore();
+      return;
     } else if (s.kind === 'hq') {
       ctx.fillStyle = '#2b0917';
       ctx.strokeStyle = '#ff2a55';

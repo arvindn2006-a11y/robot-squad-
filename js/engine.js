@@ -41,6 +41,7 @@ window.RobotSquad.Engine = (() => {
   let crushers = [];
   let powerDisabled = false;
   let guardianSpawned = false;
+  let cyberMechSpawned = false;
   let wavePrepTimer = 0;
   let guardCoreMode = false;
   let bossIntroShown = false;
@@ -149,7 +150,7 @@ window.RobotSquad.Engine = (() => {
       hitFlash: 0,
       stunTimer: 0,
       isEnemy: true,
-      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot' || tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'factoryGuardian',
+      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot' || tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'factoryGuardian' || tpl.ai === 'cyberMech',
       armorPlates: tpl.ai === 'megaDestroyerLv5' ? 2 : 0,
       armorHp: tpl.ai === 'megaDestroyerLv5' ? 160 : 0,
       weakPointExposed: false,
@@ -192,6 +193,7 @@ window.RobotSquad.Engine = (() => {
     crushers = [];
     powerDisabled = false;
     guardianSpawned = false;
+    cyberMechSpawned = false;
     wavePrepTimer = 0;
     guardCoreMode = false;
     bossIntroShown = false;
@@ -336,6 +338,55 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('turret', worldW - 360, worldH * 0.5 - 140);
       spawnEnemy('turret', worldW - 360, worldH * 0.5 + 140);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
     } else if (currentLevel.type === 'ambush') {
       const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
       if (escapeActive) {
@@ -362,6 +413,55 @@ window.RobotSquad.Engine = (() => {
     } else if (currentLevel.type === 'boss') {
       spawnEnemy(currentLevel.bossType, worldW - 260, worldH * 0.5);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
     } else if (currentLevel.type === 'ambush') {
       const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
       if (escapeActive) {
@@ -414,6 +514,55 @@ window.RobotSquad.Engine = (() => {
       const mega = spawnEnemy('megaDestroyerLv5', 2140, worldH * 0.5);
       if (mega) mega.shielded = true;
       escapeZone = { x: worldW - 140, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
     } else if (currentLevel.type === 'ambush') {
       const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
       if (escapeActive) {
@@ -462,6 +611,55 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('heavyLoader', 1680, 700);
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
     } else if (currentLevel.type === 'ambush') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // 3 Emergency Communication Towers
@@ -1070,6 +1268,61 @@ window.RobotSquad.Engine = (() => {
       });
     });
 
+    // Level 8: Cameras, Hacking Terminal & Command Computer, Cyber Mech & Self-Destruct Escape
+    if (currentLevel.type === 'hqInfiltration') {
+      cameras.forEach((c) => {
+        c.angle = c.baseAngle + Math.sin(elapsed * c.speed) * c.sweep;
+        c.alertTimer = Math.max(0, c.alertTimer - dt);
+        if (leader && !leader.dead && c.alertTimer <= 0) {
+          const dist = Math.hypot(leader.x - c.x, leader.y - c.y);
+          if (dist < c.range) {
+            let diff = Math.atan2(leader.y - c.y, leader.x - c.x) - c.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) < 0.35) {
+              c.alertTimer = 6.0;
+              Audio.alarm();
+              showBanner('SECURITY ALARM! REINFORCEMENTS INBOUND!', 2000);
+              if (enemies.length < 14) {
+                spawnEnemy('stealthAssassin', c.x + 30, c.y + 30);
+                spawnEnemy('commanderGuard', c.x - 30, c.y + 40);
+              }
+            }
+          }
+        }
+      });
+
+      structures.forEach((st) => {
+        if ((st.kind === 'terminal' || st.kind === 'commandComputer') && !st.hacked && !hackingTerminal && leader && !leader.dead) {
+          if (Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + leader.radius + 18) {
+            openHackMiniGame(st);
+          }
+        }
+      });
+
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      const cmdHacked = cmdPC ? cmdPC.hacked : true;
+
+      if (!cyberMechSpawned && leader && leader.x > 1860) {
+        cyberMechSpawned = true;
+        spawnEnemy('cyberMech', 2180, worldH * 0.5);
+      }
+
+      if (cyberMechSpawned && !bossRef && secLeft === 0 && storageLeft === 0 && cmdHacked && !escapeActive) {
+        escapeActive = true;
+        escapeCountdown = 40;
+        if (escapeZone) escapeZone.active = true;
+        Audio.alarm();
+        showBanner('SELF-DESTRUCT INITIATED! ESCAPE TO EAST EXIT!', 3200);
+      }
+
+      if (escapeActive) {
+        escapeCountdown = Math.max(0, escapeCountdown - dt);
+      }
+    }
+
     // Level 7: Comm Towers, Squad Revival, Extraction Countdown
     if (currentLevel.type === 'ambush') {
       structures.forEach((st) => {
@@ -1657,6 +1910,58 @@ window.RobotSquad.Engine = (() => {
           }
           if (enemies.length < 6) spawnEnemy('swarmDrone', e.x + 45, e.y);
         }
+      } else if (e.ai === 'shieldGuardian') {
+        // Defensive guardian with periodic shield & dual bolts
+        e.shielded = (elapsed % 5.0) < 1.6;
+        if (bestD > e.range * 0.72) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx *= 0.8; e.vy *= 0.8;
+        }
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          [-0.1, 0.1].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 420, vy: Math.sin(a) * 420,
+              damage: e.damage, radius: 5.5, color: '#60a5fa', rangeLeft: 420, isEnemy: true
+            });
+          });
+        }
+      } else if (e.ai === 'cyberMech') {
+        // Level 8 Mini-Boss: 4-bolt aimed spread + radial pulse + shockwave
+        if (bestD > 235) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * 0.85;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * 0.85;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          [-0.22, -0.07, 0.07, 0.22].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 470, vy: Math.sin(a) * 470,
+              damage: e.damage, radius: 6, color: '#ff0044', rangeLeft: 580, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 3.9;
+          shockwaves.push({ x: e.x, y: e.y, radius: 30, speed: 250, life: 1.25, maxLife: 1.25, damage: 22, color: '#ff0044', hitSet: new Set() });
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + elapsed;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 350, vy: Math.sin(a) * 350,
+              damage: e.damage * 0.85, radius: 5.5, color: '#f97316', rangeLeft: 500, isEnemy: true
+            });
+          }
+        }
       } else if (e.ai === 'rocketBot') {
         // Long-range explosive rocket attacker
         if (bestD > e.range * 0.85) {
@@ -2027,6 +2332,18 @@ window.RobotSquad.Engine = (() => {
               if (st.hp <= 0) {
                 explode(st.x, st.y, st.kind === 'cage' ? '#10b981' : '#ff2a55', 26, 220);
                 Audio.explosion();
+                if (st.kind === 'barrel') {
+                  cam.shake = Math.max(cam.shake, 8);
+                  explode(st.x, st.y, '#f97316', 32, 260);
+                  enemies.forEach((en) => {
+                    if (Math.hypot(en.x - st.x, en.y - st.y) < 165) damageEnemy(en, 110);
+                  });
+                  structures.forEach((other) => {
+                    if (other !== st && other.kind === 'weaponStorage' && Math.hypot(other.x - st.x, other.y - st.y) < 175) {
+                      other.hp -= 120;
+                    }
+                  });
+                }
                 if (st.kind === 'cage') {
                   const rescued = createSquadUnit(st.rescueBot, st.x, st.y);
                   squad.push(rescued);
@@ -2104,7 +2421,56 @@ window.RobotSquad.Engine = (() => {
         if (currentLevel.type === 'defend') {
           wavePrepTimer = 5.0;
           showBanner(`WAVE ${clearedNum} CLEARED! NEXT WAVE IN 5s`, 2600);
-        } else if (currentLevel.type === 'ambush') {
+        } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
+    } else if (currentLevel.type === 'ambush') {
           showBanner(`AMBUSH WAVE ${clearedNum} SURVIVED! SUPPLY DROP INCOMING!`, 2600);
           pickups.push(
             { x: worldW * 0.5 - 60, y: worldH * 0.5, type: 'ammo', value: 30, color: '#fbbf24', life: 40 },
@@ -2203,7 +2569,7 @@ window.RobotSquad.Engine = (() => {
       won = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0 && enemies.length === 0;
     } else if (t === 'rescue') {
       won = structures.filter((s) => s.kind === 'cage').length === 0;
-    } else if (t === 'rescueFactory' || t === 'megaBase' || t === 'factoryRun' || t === 'ambush') {
+    } else if (t === 'rescueFactory' || t === 'megaBase' || t === 'factoryRun' || t === 'ambush' || t === 'hqInfiltration') {
       const leader = squad[activeIdx];
       won = escapeActive && escapeZone && leader && !leader.dead &&
         Math.hypot(leader.x - escapeZone.x, leader.y - escapeZone.y) < escapeZone.radius + leader.radius;
@@ -2285,6 +2651,55 @@ window.RobotSquad.Engine = (() => {
       }
     } else if (currentLevel.type === 'rescue') {
       objEl.textContent = `Destroy Energy Cages (${currentLevel.cageCount - structures.length}/${currentLevel.cageCount} rescued)`;
+    } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
     } else if (currentLevel.type === 'ambush') {
       const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
       if (escapeActive) {
@@ -2333,6 +2748,55 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('heavyLoader', 1680, 700);
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
     } else if (currentLevel.type === 'ambush') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       // 3 Emergency Communication Towers
@@ -2365,6 +2829,55 @@ window.RobotSquad.Engine = (() => {
       objEl.textContent = `Survive the Ambush: ${Math.ceil(surviveTimer)}s remaining`;
     } else if (currentLevel.type === 'hq') {
       objEl.textContent = 'Destroy the Crimson Citadel HQ';
+    } else if (currentLevel.type === 'hqInfiltration') {
+      // Area 1: HQ Exterior
+      spawnEnemy('commanderGuard', 320, 420);
+      spawnEnemy('commanderGuard', 320, 1020);
+      structures.push(
+        { kind: 'barrel', x: 350, y: 725, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1080, y: 650, radius: 16, hp: 35, maxHp: 35 },
+        { kind: 'barrel', x: 1220, y: 790, radius: 16, hp: 35, maxHp: 35 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras + 3 Security Systems + Hacking Terminal)
+      cameras = [
+        { x: 560, y: 240, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 },
+        { x: 760, y: 1200, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.4, alertTimer: 0 }
+      ];
+      structures.push(
+        { kind: 'secSystem', x: 640, y: 520, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 640, y: 920, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'secSystem', x: 1580, y: 420, radius: 22, hp: 160, maxHp: 160 },
+        { kind: 'terminal', x: 840, y: 725, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [] }
+      );
+
+      // Area 3: Weapons Storage
+      structures.push({ kind: 'weaponStorage', x: 1160, y: 725, radius: 36, hp: 340, maxHp: 340 });
+      spawnEnemy('plasmaShooter', 1120, 380);
+      spawnEnemy('shieldGuardian', 1240, 1020);
+
+      // Area 4: Command Centre (Central Command Computer)
+      structures.push({ kind: 'commandComputer', x: 1650, y: 725, radius: 30, hp: 9999, maxHp: 9999, hacked: false });
+      spawnEnemy('stealthAssassin', 1620, 980);
+      spawnEnemy('commanderGuard', 1720, 480);
+
+      // Pickups
+      pickups.push(
+        { x: 480, y: 725, type: 'hp', value: 50, color: '#00ff9d', life: 999 },
+        { x: 1020, y: 725, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1480, y: 725, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'hqInfiltration') {
+      const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
+      const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
+      const cmdPC = structures.find((s) => s.kind === 'commandComputer');
+      if (escapeActive) {
+        objEl.textContent = `HQ SELF-DESTRUCT IN ${Math.ceil(escapeCountdown)}s! ESCAPE EAST!`;
+      } else {
+        objEl.textContent = `Sec: ${3 - secLeft}/3 | Storage: ${storageLeft === 0 ? 'OK' : '1'} | Cmd: ${cmdPC && cmdPC.hacked ? 'OK' : 'HACK'}${bossRef ? ' | Defeat Cyber Mech' : ''}`;
+      }
     } else if (currentLevel.type === 'ambush') {
       const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
       if (escapeActive) {
@@ -2536,6 +3049,13 @@ window.RobotSquad.Engine = (() => {
     ctx.globalAlpha = 1;
 
     ctx.restore();
+
+    // Level 8 Red Emergency Lighting during self-destruct
+    if (currentLevel && currentLevel.type === 'hqInfiltration' && escapeActive && state === 'playing') {
+      const pulse = 0.08 + Math.abs(Math.sin(elapsed * 5)) * 0.14;
+      ctx.fillStyle = `rgba(255, 15, 35, ${pulse})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
 
     // Level 7 Dark Canyon / Ruined City rain & vignette
     if (currentLevel && currentLevel.id === 7 && state === 'playing') {

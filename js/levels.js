@@ -123,6 +123,28 @@ window.RobotSquad.LevelBuilder = (() => {
         { x: w * 0.45, y: h * 0.34, w: 95, h: 42 },
         { x: w * 0.48, y: h * 0.62, w: 95, h: 42 }
       ];
+    } else if (cfg.id === 8) {
+      // Enemy Headquarters: 6 areas with North & South infiltration routes
+      chosen = [
+        // Exterior perimeter walls (North, Mid, South gaps)
+        { x: 430, y: 120, w: 40, h: 240 },
+        { x: 430, y: 560, w: 40, h: 320 },
+        { x: 430, y: 1090, w: 40, h: 240 },
+        // Security Checkpoint cover
+        { x: 680, y: 400, w: 68, h: 80 },
+        { x: 680, y: 970, w: 68, h: 80 },
+        // Weapons Storage divider
+        { x: 910, y: 120, w: 40, h: 300 },
+        { x: 910, y: 1030, w: 40, h: 300 },
+        // Command Centre blast walls
+        { x: 1410, y: 120, w: 42, h: 320 },
+        { x: 1410, y: 1010, w: 42, h: 320 },
+        // Cyber Mech Arena divider & pillars
+        { x: 1870, y: 120, w: 42, h: 340 },
+        { x: 1870, y: 990, w: 42, h: 340 },
+        { x: 2090, y: 410, w: 70, h: 70 },
+        { x: 2090, y: 970, w: 70, h: 70 }
+      ];
     } else if (cfg.type === 'defend') {
       chosen = layouts[2];
     } else {
