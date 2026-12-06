@@ -120,7 +120,10 @@ window.RobotSquad.Multiplayer = (() => {
 
     ws.onerror = () => {
       setStatus('Server Offline', false);
-      showErr('Start the Node server (node server/server.js) to use Online Multiplayer.');
+      const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.protocol === 'file:';
+      showErr(isLocal
+        ? 'Start the Node server (node server/server.js) to use Online Multiplayer.'
+        : 'No WebSocket server connected. Deploy server/server.js (e.g. on Render) and enter its wss:// URL above.');
     };
   }
 
@@ -281,13 +284,22 @@ window.RobotSquad.Multiplayer = (() => {
   });
   window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
 
+  function sendSafe(obj) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      showErr('Not connected to Arena Server. Click CONNECT first.');
+      return;
+    }
+    showErr('');
+    ws.send(JSON.stringify(obj));
+  }
+
   return {
     connect,
     setOnMatchEnd: (cb) => { onMatchEndCb = cb; },
-    createRoom: (mode, mapId) => ws && ws.send(JSON.stringify({ type: 'create_room', mode, mapId })),
-    joinRoom: (code) => ws && ws.send(JSON.stringify({ type: 'join_room', code })),
-    matchmake: (mode, mapId) => ws && ws.send(JSON.stringify({ type: 'matchmake', mode, mapId })),
-    startMatch: () => ws && ws.send(JSON.stringify({ type: 'start_match' })),
+    createRoom: (mode, mapId) => sendSafe({ type: 'create_room', mode, mapId }),
+    joinRoom: (code) => sendSafe({ type: 'join_room', code }),
+    matchmake: (mode, mapId) => sendSafe({ type: 'matchmake', mode, mapId }),
+    startMatch: () => sendSafe({ type: 'start_match' }),
     leaveMatch: () => { inMatch = false; stopRenderLoop(); }
   };
 })();
