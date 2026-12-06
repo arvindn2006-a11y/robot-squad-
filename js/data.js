@@ -646,6 +646,62 @@ window.RobotSquad.ENEMY_TYPES = {
     coins: 280,
     mats: 10
   },
+  titanMech: {
+    id: 'titanMech',
+    name: 'TITAN MECH',
+    hp: 1500,
+    speed: 95,
+    radius: 40,
+    damage: 28,
+    fireRate: 1.05,
+    range: 460,
+    color: '#f97316',
+    ai: 'titanMech',
+    coins: 220,
+    mats: 7
+  },
+  phantomCommander: {
+    id: 'phantomCommander',
+    name: 'PHANTOM COMMANDER',
+    hp: 1350,
+    speed: 165,
+    radius: 32,
+    damage: 22,
+    fireRate: 0.85,
+    range: 500,
+    color: '#c084fc',
+    ai: 'phantomCommander',
+    coins: 240,
+    mats: 8
+  },
+  warlordX: {
+    id: 'warlordX',
+    name: 'WARLORD X',
+    hp: 2200,
+    speed: 120,
+    radius: 42,
+    damage: 28,
+    fireRate: 0.8,
+    range: 550,
+    color: '#ff0044',
+    ai: 'warlordX',
+    coins: 360,
+    mats: 12
+  },
+  omegaPrime: {
+    id: 'omegaPrime',
+    name: 'OMEGA PRIME',
+    hp: 3600,
+    speed: 112,
+    radius: 48,
+    damage: 30,
+    fireRate: 0.82,
+    range: 580,
+    color: '#ff0044',
+    ai: 'omegaPrime',
+    coins: 600,
+    mats: 25
+  },
   goliathBoss: {
     id: 'goliathBoss',
     name: 'GOLIATH MK-I',
@@ -803,35 +859,42 @@ window.RobotSquad.LEVELS = [
   },
   {
     id: 9,
-    name: 'Orbital Deck',
-    subtitle: 'Elite robot invasion',
-    desc: 'Repel the elite invasion fleet across 4 intense waves of Crusher Mechs, Snipers, and Bombers.',
-    type: 'waves',
-    theme: { bg: '#070f26', grid: 'rgba(0,240,255,0.12)', wall: '#1a2f5c', wallGlow: '#38bdf8' },
-    width: 1900,
-    height: 1300,
+    name: 'Elite Robot Invasion',
+    subtitle: '5 waves, 3 elite commanders & capture points',
+    desc: 'Stop the massive elite invasion! Survive 5 waves, destroy 3 command vehicles, rescue allies, capture 2 strategic points, and defeat Titan Mech, Phantom Commander, and Warlord X.',
+    type: 'invasion',
+    theme: { bg: '#0b0e1e', grid: 'rgba(56,189,248,0.1)', wall: '#1e293b', wallGlow: '#38bdf8' },
+    width: 2700,
+    height: 1500,
     waves: [
-      { troopers: 6, sniperDrone: 3, bomber: 3 },
-      { heavyMech: 2, troopers: 5, bomber: 4 },
-      { heavyMech: 3, sniperDrone: 4, bomber: 4 },
-      { heavyMech: 4, sniperDrone: 4, troopers: 6 }
+      { commanderGuard: 4, assassinBot: 3 },
+      { plasmaShooter: 4, shieldGuardian: 2, stealthAssassin: 3 },
+      { heavyAssaultMech: 2, commanderGuard: 4, rocketBot: 3 },
+      { eliteHunter: 2, shieldGuardian: 2, plasmaShooter: 4 },
+      { heavyAssaultMech: 2, eliteHunter: 2, stealthAssassin: 4 }
     ],
-    rewardCoins: 320,
-    rewardMats: 11
+    rewardCoins: 460,
+    rewardMats: 14
   },
   {
     id: 10,
-    name: 'Omega Core',
-    subtitle: 'Final boss – Mega Destroyer',
-    desc: 'Confront the supreme war machine, MEGA DESTROYER, in the final battle for freedom.',
-    type: 'boss',
-    bossType: 'megaDestroyer',
+    name: 'The Final War',
+    subtitle: 'Defeat 4-phase OMEGA PRIME & escape',
+    desc: 'Infiltrate the Omega Fortress, destroy 4 generators, survive 5 elite waves, rescue the allied commander, disable the Omega shield, defeat OMEGA PRIME, and escape!',
+    type: 'finalWar',
+    bossType: 'omegaPrime',
     theme: { bg: '#12050d', grid: 'rgba(255,0,68,0.12)', wall: '#3b0c22', wallGlow: '#ff0044' },
-    width: 2000,
-    height: 1400,
-    guards: { troopers: 4, sniperDrone: 2, bomber: 2 },
-    rewardCoins: 500,
-    rewardMats: 20
+    width: 2900,
+    height: 1550,
+    waves: [
+      { commanderGuard: 4, assassinBot: 3 },
+      { plasmaShooter: 4, shieldGuardian: 2 },
+      { heavyAssaultMech: 2, rocketBot: 3 },
+      { eliteHunter: 2, stealthAssassin: 4 },
+      { heavyAssaultMech: 2, eliteHunter: 2, plasmaShooter: 3 }
+    ],
+    rewardCoins: 750,
+    rewardMats: 25
   }
 ];
 
@@ -841,6 +904,8 @@ window.RobotSquad.SaveManager = (() => {
   function defaultData() {
     return {
       unlockedLevel: 1,
+      endlessUnlocked: false,
+      totalKills: 0,
       stars: {},
       coins: 50,
       materials: 2,

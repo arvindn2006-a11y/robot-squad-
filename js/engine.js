@@ -42,6 +42,9 @@ window.RobotSquad.Engine = (() => {
   let powerDisabled = false;
   let guardianSpawned = false;
   let cyberMechSpawned = false;
+  let formationMode = 'circle';
+  let ultimateCd = 0;
+  let lv9BossStage = 0;
   let wavePrepTimer = 0;
   let guardCoreMode = false;
   let bossIntroShown = false;
@@ -150,8 +153,8 @@ window.RobotSquad.Engine = (() => {
       hitFlash: 0,
       stunTimer: 0,
       isEnemy: true,
-      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot' || tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'factoryGuardian' || tpl.ai === 'cyberMech',
-      armorPlates: tpl.ai === 'megaDestroyerLv5' ? 2 : 0,
+      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot' || tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'factoryGuardian' || tpl.ai === 'cyberMech' || tpl.ai === 'titanMech' || tpl.ai === 'phantomCommander' || tpl.ai === 'warlordX' || tpl.ai === 'omegaPrime',
+      armorPlates: (tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'titanMech') ? 2 : 0,
       armorHp: tpl.ai === 'megaDestroyerLv5' ? 160 : 0,
       weakPointExposed: false,
       shielded: false,
@@ -194,6 +197,9 @@ window.RobotSquad.Engine = (() => {
     powerDisabled = false;
     guardianSpawned = false;
     cyberMechSpawned = false;
+    formationMode = 'circle';
+    ultimateCd = 0;
+    lv9BossStage = 0;
     wavePrepTimer = 0;
     guardCoreMode = false;
     bossIntroShown = false;
@@ -338,6 +344,124 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('turret', worldW - 360, worldH * 0.5 - 140);
       spawnEnemy('turret', worldW - 360, worldH * 0.5 + 140);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
@@ -378,6 +502,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -413,6 +655,124 @@ window.RobotSquad.Engine = (() => {
     } else if (currentLevel.type === 'boss') {
       spawnEnemy(currentLevel.bossType, worldW - 260, worldH * 0.5);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
@@ -453,6 +813,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -514,6 +992,124 @@ window.RobotSquad.Engine = (() => {
       const mega = spawnEnemy('megaDestroyerLv5', 2140, worldH * 0.5);
       if (mega) mega.shielded = true;
       escapeZone = { x: worldW - 140, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
@@ -554,6 +1150,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -611,6 +1325,124 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('heavyLoader', 1680, 700);
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
@@ -651,6 +1483,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -991,6 +1941,46 @@ window.RobotSquad.Engine = (() => {
     }
   }
 
+  function triggerTeamCombo() {
+    const leader = squad[activeIdx];
+    if (!leader || leader.dead || ultimateCd > 0) return;
+    ultimateCd = 14.0;
+    cam.shake = 10;
+    Audio.shield();
+    squad.forEach((s) => {
+      if (s.dead) return;
+      s.shieldTimer = Math.max(s.shieldTimer, 3.5);
+      s.hp = Math.min(s.maxHp, s.hp + 35);
+      for (let k = -1; k <= 1; k++) {
+        const a = s.angle + k * 0.14;
+        projectiles.push({
+          x: s.x, y: s.y,
+          vx: Math.cos(a) * 820, vy: Math.sin(a) * 820,
+          damage: s.damage * 1.8, radius: 6, color: '#00f0ff', rangeLeft: 700, isEnemy: false, pierce: 1
+        });
+      }
+    });
+    showBanner('SQUAD TEAM COMBINATION ATTACK!', 2000);
+  }
+
+  function triggerUltimate() {
+    const leader = squad[activeIdx];
+    if (!leader || leader.dead || ultimateCd > 0) return;
+    ultimateCd = 14.0;
+    cam.shake = 12;
+    Audio.explosion();
+    const tx = touch.active ? leader.x : (mouse.x + cam.x);
+    const ty = touch.active ? leader.y : (mouse.y + cam.y);
+    shockwaves.push({ x: tx, y: ty, radius: 24, speed: 340, life: 0.9, maxLife: 0.9, damage: 0, color: '#00f0ff', hitSet: new Set() });
+    explode(tx, ty, '#00f0ff', 36, 280);
+    enemies.forEach((e) => {
+      if (Math.hypot(e.x - tx, e.y - ty) < 310) {
+        damageEnemy(e, 145);
+      }
+    });
+    showBanner('ORBITAL ION STRIKE!', 1600);
+  }
+
   function dashUnit(u) {
     if (!u || u.dead || (u.dashCd && u.dashCd > 0)) return;
     u.dashCd = 2.0;
@@ -1035,6 +2025,7 @@ window.RobotSquad.Engine = (() => {
 
   function update(dt) {
     elapsed += dt;
+    ultimateCd = Math.max(0, ultimateCd - dt);
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
 
     // Spawn queue processing (paused during wavePrepTimer countdown)
@@ -1196,10 +2187,19 @@ window.RobotSquad.Engine = (() => {
         // Follow formation near leader (or guard Core in Level 4 when guardCoreMode is active)
         const anchor = (guardCoreMode && core) ? core : leader;
         if (anchor && !anchor.dead) {
-          const formAngle = (idx * Math.PI * 2) / Math.max(1, squad.length - 1);
-          const distFromAnchor = (guardCoreMode && core) ? 95 : 75;
-          const tx = anchor.x + Math.cos(formAngle) * distFromAnchor;
-          const ty = anchor.y + Math.sin(formAngle) * distFromAnchor;
+          let tx = anchor.x, ty = anchor.y;
+          if (formationMode === 'line') {
+            tx = anchor.x - 65 * (idx + 1);
+            ty = anchor.y + ((idx % 2 === 0 ? 1 : -1) * 40);
+          } else if (formationMode === 'wedge') {
+            tx = anchor.x - 55 * (idx + 1);
+            ty = anchor.y + (idx % 2 === 0 ? 55 : -55) * Math.ceil((idx + 1) / 2);
+          } else {
+            const formAngle = (idx * Math.PI * 2) / Math.max(1, squad.length - 1);
+            const distFromAnchor = (guardCoreMode && core) ? 95 : 75;
+            tx = anchor.x + Math.cos(formAngle) * distFromAnchor;
+            ty = anchor.y + Math.sin(formAngle) * distFromAnchor;
+          }
           const dx = tx - u.x;
           const dy = ty - u.y;
           const dist = Math.hypot(dx, dy);
@@ -1267,6 +2267,95 @@ window.RobotSquad.Engine = (() => {
         }
       });
     });
+
+    // Level 10: Generators, Omega Shield Switch, Boss Intro & Final Escape
+    if (currentLevel.type === 'finalWar') {
+      structures.forEach((st) => {
+        if (st.kind === 'omegaSwitch' && !st.disabled && leader && !leader.dead) {
+          if (Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + leader.radius + 16) {
+            st.disabled = true;
+            Audio.hackSuccess();
+            showBanner('OMEGA SHIELD CONTROL DISABLED!', 2400);
+          }
+        }
+      });
+
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const swOff = sw ? sw.disabled : true;
+      if (bossRef) {
+        const wasShielded = bossRef.shielded;
+        bossRef.shielded = gensLeft > 0 || !swOff;
+        if (wasShielded && !bossRef.shielded) {
+          Audio.hackSuccess();
+          showBanner('OMEGA PRIME SHIELD BROKEN! ENGAGE!', 2800);
+        }
+      }
+
+      if (!bossIntroShown && leader && leader.x > 2180 && bossRef) {
+        bossIntroShown = true;
+        cam.shake = 12;
+        Audio.bossAlert();
+        showBanner('FINAL BOSS: OMEGA PRIME AWAKENS!', 3200);
+      }
+
+      const wavesDone = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0;
+      if (!bossRef && gensLeft === 0 && swOff && wavesDone && !escapeActive) {
+        escapeActive = true;
+        escapeCountdown = 35;
+        if (escapeZone) escapeZone.active = true;
+        Audio.victory();
+        showBanner('OMEGA PRIME DESTROYED! ESCAPE FORTRESS!', 3200);
+      }
+      if (escapeActive) {
+        escapeCountdown = Math.max(0, escapeCountdown - dt);
+      }
+    }
+
+    // Endless Survival Mode wave spawning
+    if (currentLevel.type === 'endless' && spawnQueue.length === 0 && enemies.length === 0) {
+      waveIndex++;
+      const count = 5 + waveIndex * 2;
+      const pool = ['scout', 'trooper', 'interceptor', 'flanker', 'heavyAssaultMech', 'eliteHunter'];
+      for (let k = 0; k < count; k++) {
+        spawnQueue.push(pool[Math.floor(Math.random() * Math.min(pool.length, 2 + waveIndex))]);
+      }
+      if (waveIndex % 3 === 0) spawnQueue.push('goliathBoss');
+      showBanner(`ENDLESS WAVE ${waveIndex + 1}!`, 2200);
+      pickups.push(
+        { x: worldW * 0.5 - 40, y: worldH * 0.5, type: 'hp', value: 50, color: '#00ff9d', life: 30 },
+        { x: worldW * 0.5 + 40, y: worldH * 0.5, type: 'energy', value: 50, color: '#00f0ff', life: 30 }
+      );
+    }
+
+    // Level 9: Control Points & Sequential 3 Elite Commanders
+    if (currentLevel.type === 'invasion') {
+      structures.forEach((st) => {
+        if (st.kind === 'controlPoint' && !st.captured && leader && !leader.dead) {
+          if (Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + 10) {
+            st.progress = Math.min(100, st.progress + dt * 32);
+            if (st.progress >= 100) {
+              st.captured = true;
+              Audio.hackSuccess();
+              squad.forEach((s) => { if (!s.dead) s.hp = Math.min(s.maxHp, s.hp + 40); });
+              showBanner('STRATEGIC POINT CAPTURED! SQUAD HEALED!', 2200);
+            }
+          }
+        }
+      });
+
+      const activeBossCount = enemies.filter((e) => e.isBoss).length;
+      if (lv9BossStage === 0 && leader && (leader.x > 1380 || waveIndex >= 2)) {
+        lv9BossStage = 1;
+        spawnEnemy('titanMech', 1650, worldH * 0.5);
+      } else if (lv9BossStage === 1 && activeBossCount === 0 && leader && (leader.x > 1860 || waveIndex >= 3)) {
+        lv9BossStage = 2;
+        spawnEnemy('phantomCommander', 2080, worldH * 0.5);
+      } else if (lv9BossStage === 2 && activeBossCount === 0 && leader && (leader.x > 2240 || waveIndex >= 4)) {
+        lv9BossStage = 3;
+        spawnEnemy('warlordX', 2460, worldH * 0.5);
+      }
+    }
 
     // Level 8: Cameras, Hacking Terminal & Command Computer, Cyber Mech & Self-Destruct Escape
     if (currentLevel.type === 'hqInfiltration') {
@@ -1910,6 +2999,166 @@ window.RobotSquad.Engine = (() => {
           }
           if (enemies.length < 6) spawnEnemy('swarmDrone', e.x + 45, e.y);
         }
+      } else if (e.ai === 'omegaPrime') {
+        // Level 10 Final Boss: 4 Unique Combat Phases
+        const hpRatio = e.hp / e.maxHp;
+        const nextPhase = hpRatio > 0.75 ? 1 : hpRatio > 0.50 ? 2 : hpRatio > 0.25 ? 3 : 4;
+        if (nextPhase !== e.phase) {
+          e.phase = nextPhase;
+          cam.shake = 12;
+          Audio.bossAlert();
+          if (e.phase === 4) {
+            e.radius = 56;
+            e.weakPointExposed = true;
+            showBanner('OMEGA PRIME: PHASE 4 FINAL FORM — WEAK POINT EXPOSED!', 3000);
+          } else {
+            const labels = { 2: 'PHASE 2: ATTACK MODE!', 3: 'PHASE 3: RAGE MODE!' };
+            showBanner(`OMEGA PRIME: ${labels[e.phase]}`, 2600);
+          }
+        }
+
+        if (!bossIntroShown && e.shielded && bestD > 600) {
+          e.vx = 0; e.vy = 0;
+        } else {
+          const spdMult = e.phase === 1 ? 1 : e.phase === 2 ? 1.2 : e.phase === 3 ? 1.45 : 1.55;
+          if (bestD > 250) {
+            e.vx = Math.cos(angle) * e.speed * spdMult;
+            e.vy = Math.sin(angle) * e.speed * spdMult;
+          } else {
+            e.vx = Math.cos(angle + Math.PI / 2) * e.speed * spdMult * 0.85;
+            e.vy = Math.sin(angle + Math.PI / 2) * e.speed * spdMult * 0.85;
+          }
+
+          if (e.fireCd <= 0) {
+            e.fireCd = e.phase >= 3 ? 0.58 : e.fireRate;
+            const offs = e.phase === 1 ? [-0.16, 0, 0.16] : [-0.28, -0.14, 0, 0.14, 0.28];
+            offs.forEach((off) => {
+              const a = angle + off;
+              projectiles.push({
+                x: e.x, y: e.y,
+                vx: Math.cos(a) * 500, vy: Math.sin(a) * 500,
+                damage: e.damage, radius: 6.5, color: e.phase === 4 ? '#ffd166' : '#ff0044', rangeLeft: 660, isEnemy: true
+              });
+            });
+          }
+
+          if (e.specialCd <= 0) {
+            e.specialCd = e.phase >= 3 ? 3.0 : 4.0;
+            if (e.phase === 1) {
+              shockwaves.push({ x: e.x, y: e.y, radius: 32, speed: 260, life: 1.35, maxLife: 1.35, damage: 24, color: '#ff0044', hitSet: new Set() });
+              if (enemies.length < 6) spawnEnemy('securityDrone', e.x - 50, e.y);
+            } else if (e.phase === 2) {
+              for (let k = 0; k < 10; k++) {
+                const a = (k / 10) * Math.PI * 2 + elapsed * 1.8;
+                projectiles.push({
+                  x: e.x, y: e.y,
+                  vx: Math.cos(a) * 360, vy: Math.sin(a) * 360,
+                  damage: e.damage * 0.85, radius: 6, color: '#f97316', rangeLeft: 560, isEnemy: true
+                });
+              }
+            } else {
+              // Phase 3 & 4: Simultaneous shockwave + 14-way energy explosion
+              shockwaves.push({ x: e.x, y: e.y, radius: 36, speed: 300, life: 1.4, maxLife: 1.4, damage: 26, color: e.phase === 4 ? '#ffd166' : '#ff0044', hitSet: new Set() });
+              for (let k = 0; k < 14; k++) {
+                const a = (k / 14) * Math.PI * 2 + elapsed * 2.4;
+                projectiles.push({
+                  x: e.x, y: e.y,
+                  vx: Math.cos(a) * 380, vy: Math.sin(a) * 380,
+                  damage: e.damage * 0.9, radius: 6.5, color: e.phase === 4 ? '#ffd166' : '#ff2a55', rangeLeft: 600, isEnemy: true
+                });
+              }
+            }
+          }
+        }
+      } else if (e.ai === 'titanMech') {
+        // Boss 1: Heavy armor + massive ground shockwaves + dual cannons
+        if (bestD > 220) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx *= 0.8; e.vy *= 0.8;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          [-0.14, 0.14].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 430, vy: Math.sin(a) * 430,
+              damage: e.damage, radius: 7, color: '#f97316', rangeLeft: 520, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 3.8;
+          cam.shake = Math.max(cam.shake, 7);
+          shockwaves.push({ x: e.x, y: e.y, radius: 30, speed: 260, life: 1.35, maxLife: 1.35, damage: 24, color: '#f97316', hitSet: new Set() });
+        }
+      } else if (e.ai === 'phantomCommander') {
+        // Boss 2: Teleportation, stealth attacks & drone summoning
+        e.stealthed = (elapsed % 5.0) < 1.5;
+        e.vx = Math.cos(angle + Math.PI / 3) * e.speed;
+        e.vy = Math.sin(angle + Math.PI / 3) * e.speed;
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          [-0.2, 0, 0.2].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 480, vy: Math.sin(a) * 480,
+              damage: e.damage, radius: 5.5, color: '#c084fc', rangeLeft: 560, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 4.5;
+          const tpA = Math.random() * Math.PI * 2;
+          e.x = Math.max(80, Math.min(worldW - 80, target.x + Math.cos(tpA) * 260));
+          e.y = Math.max(80, Math.min(worldH - 80, target.y + Math.sin(tpA) * 260));
+          explode(e.x, e.y, '#c084fc', 16, 160);
+          if (enemies.length < 7) spawnEnemy('stealthDrone', e.x + 40, e.y);
+        }
+      } else if (e.ai === 'warlordX') {
+        // Boss 3: Multiple weapon systems, missiles & 3 combat phases
+        const hpRatio = e.hp / e.maxHp;
+        const nextPhase = hpRatio > 0.66 ? 1 : hpRatio > 0.33 ? 2 : 3;
+        if (nextPhase !== e.phase) {
+          e.phase = nextPhase;
+          cam.shake = 10;
+          Audio.bossAlert();
+          showBanner(`WARLORD X: PHASE ${e.phase} ENGAGED!`, 2400);
+        }
+        const spdMult = e.phase === 1 ? 1 : e.phase === 2 ? 1.25 : 1.45;
+        if (bestD > 250) {
+          e.vx = Math.cos(angle) * e.speed * spdMult;
+          e.vy = Math.sin(angle) * e.speed * spdMult;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * spdMult * 0.8;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * spdMult * 0.8;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.phase === 3 ? 0.62 : e.fireRate;
+          const offs = e.phase === 1 ? [-0.18, 0, 0.18] : [-0.28, -0.14, 0, 0.14, 0.28];
+          offs.forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 480, vy: Math.sin(a) * 480,
+              damage: e.damage, radius: 6.5, color: '#ff0044', rangeLeft: 620, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = e.phase === 3 ? 3.2 : 4.0;
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2 + elapsed;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 360, vy: Math.sin(a) * 360,
+              damage: e.damage * 0.9, radius: 6, color: '#f97316', rangeLeft: 540, isEnemy: true
+            });
+          }
+        }
       } else if (e.ai === 'shieldGuardian') {
         // Defensive guardian with periodic shield & dual bolts
         e.shielded = (elapsed % 5.0) < 1.6;
@@ -2412,7 +3661,7 @@ window.RobotSquad.Engine = (() => {
     }
 
     // Wave progression
-    if ((currentLevel.type === 'eliminate' || currentLevel.type === 'waves' || currentLevel.type === 'defend' || currentLevel.type === 'ambush') &&
+    if ((currentLevel.type === 'eliminate' || currentLevel.type === 'waves' || currentLevel.type === 'defend' || currentLevel.type === 'ambush' || currentLevel.type === 'invasion' || currentLevel.type === 'finalWar') &&
         spawnQueue.length === 0 && enemies.length === 0) {
       if (waveIndex + 1 < currentLevel.waves.length) {
         const clearedNum = waveIndex + 1;
@@ -2421,7 +3670,125 @@ window.RobotSquad.Engine = (() => {
         if (currentLevel.type === 'defend') {
           wavePrepTimer = 5.0;
           showBanner(`WAVE ${clearedNum} CLEARED! NEXT WAVE IN 5s`, 2600);
-        } else if (currentLevel.type === 'hqInfiltration') {
+        } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
+    } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
       spawnEnemy('commanderGuard', 320, 1020);
@@ -2461,6 +3828,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -2569,7 +4054,13 @@ window.RobotSquad.Engine = (() => {
       won = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0 && enemies.length === 0;
     } else if (t === 'rescue') {
       won = structures.filter((s) => s.kind === 'cage').length === 0;
-    } else if (t === 'rescueFactory' || t === 'megaBase' || t === 'factoryRun' || t === 'ambush' || t === 'hqInfiltration') {
+    } else if (t === 'invasion') {
+      const wavesDone = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0;
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      const bossesLeft = enemies.filter((e) => e.isBoss).length;
+      won = wavesDone && vehLeft === 0 && ptsCaptured >= 2 && lv9BossStage >= 3 && bossesLeft === 0 && enemies.length === 0;
+    } else if (t === 'rescueFactory' || t === 'megaBase' || t === 'factoryRun' || t === 'ambush' || t === 'hqInfiltration' || t === 'finalWar') {
       const leader = squad[activeIdx];
       won = escapeActive && escapeZone && leader && !leader.dead &&
         Math.hypot(leader.x - escapeZone.x, leader.y - escapeZone.y) < escapeZone.radius + leader.radius;
@@ -2598,14 +4089,21 @@ window.RobotSquad.Engine = (() => {
       const save = SaveManager.get();
       save.coins += runCoins + currentLevel.rewardCoins;
       save.materials += runMats + currentLevel.rewardMats;
-      save.stars[currentLevel.id] = Math.max(save.stars[currentLevel.id] || 0, stars);
-      if (currentLevel.id >= save.unlockedLevel && currentLevel.id < LEVELS.length) {
-        save.unlockedLevel = currentLevel.id + 1;
+      save.totalKills = (save.totalKills || 0) + kills;
+      if (currentLevel.id <= 10) {
+        save.stars[currentLevel.id] = Math.max(save.stars[currentLevel.id] || 0, stars);
+        if (currentLevel.id >= save.unlockedLevel && currentLevel.id < LEVELS.length) {
+          save.unlockedLevel = currentLevel.id + 1;
+        }
+        if (currentLevel.id === 10) {
+          save.endlessUnlocked = true;
+        }
       }
       SaveManager.save();
     } else {
       const save = SaveManager.get();
       save.coins += Math.floor(runCoins * 0.5);
+      save.totalKills = (save.totalKills || 0) + kills;
       SaveManager.save();
     }
 
@@ -2615,6 +4113,8 @@ window.RobotSquad.Engine = (() => {
         level: currentLevel,
         stars,
         kills,
+        score: kills * 120 + runCoins * 10 + (victory ? currentLevel.id * 500 : 0),
+        squadNames: squad.map((s) => s.name),
         coins: victory ? runCoins + currentLevel.rewardCoins : Math.floor(runCoins * 0.5),
         mats: victory ? runMats + currentLevel.rewardMats : 0,
         time: elapsed
@@ -2651,6 +4151,124 @@ window.RobotSquad.Engine = (() => {
       }
     } else if (currentLevel.type === 'rescue') {
       objEl.textContent = `Destroy Energy Cages (${currentLevel.cageCount - structures.length}/${currentLevel.cageCount} rescued)`;
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
@@ -2691,6 +4309,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -2748,6 +4484,124 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('heavyLoader', 1680, 700);
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
@@ -2788,6 +4642,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -2829,6 +4801,124 @@ window.RobotSquad.Engine = (() => {
       objEl.textContent = `Survive the Ambush: ${Math.ceil(surviveTimer)}s remaining`;
     } else if (currentLevel.type === 'hq') {
       objEl.textContent = 'Destroy the Crimson Citadel HQ';
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       // Area 1: HQ Exterior
       spawnEnemy('commanderGuard', 320, 420);
@@ -2869,6 +4959,124 @@ window.RobotSquad.Engine = (() => {
       );
 
       escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // Area 2: 3 Enemy Command Vehicles
+      [
+        { x: 760, y: 360 },
+        { x: 860, y: 750 },
+        { x: 760, y: 1140 }
+      ].forEach((v) => {
+        structures.push({ kind: 'commandVehicle', x: v.x, y: v.y, radius: 34, hp: 270, maxHp: 270 });
+      });
+
+      // Area 3: Rescue Allied Reinforcement Robots + 2 Strategic Control Points
+      structures.push(
+        { kind: 'cage', x: 1220, y: 340, radius: 26, hp: 160, maxHp: 160, rescueBot: 'shield' },
+        { kind: 'cage', x: 1220, y: 1160, radius: 26, hp: 160, maxHp: 160, rescueBot: 'medic' },
+        { kind: 'controlPoint', x: 1120, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false },
+        { kind: 'controlPoint', x: 1720, y: 750, radius: 58, hp: 9999, maxHp: 9999, progress: 0, captured: false }
+      );
+
+      pickups.push(
+        { x: 560, y: 750, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1350, y: 750, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1960, y: 750, type: 'hp', value: 65, color: '#00ff9d', life: 999 }
+      );
+    } else if (currentLevel.type === 'finalWar') {
+      // Area 1 & 3: 5 Elite Enemy Waves
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // Area 2: 4 Power Generators
+      [
+        { x: 640, y: 320 },
+        { x: 640, y: 1220 },
+        { x: 840, y: 540 },
+        { x: 840, y: 1000 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 230, maxHp: 230 });
+      });
+
+      // Area 4: Captured Allied Commander
+      structures.push({ kind: 'cage', x: 1640, y: 775, radius: 28, hp: 180, maxHp: 180, rescueBot: 'commander' });
+
+      // Area 5: Omega Shield Control Room
+      structures.push({ kind: 'omegaSwitch', x: 2000, y: 775, radius: 26, hp: 9999, maxHp: 9999, disabled: false });
+
+      // Area 6: OMEGA PRIME Boss (shielded until generators & omegaSwitch are cleared)
+      const omega = spawnEnemy('omegaPrime', 2560, worldH * 0.5);
+      if (omega) omega.shielded = true;
+
+      // Pickups
+      pickups.push(
+        { x: 420, y: 775, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1120, y: 775, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1800, y: 775, type: 'hp', value: 65, color: '#00ff9d', life: 999 },
+        { x: 2140, y: 775, type: 'energy', value: 60, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 7: Final Escape Exit
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 60, active: false };
+    } else if (currentLevel.type === 'finalWar') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      const sw = structures.find((s) => s.kind === 'omegaSwitch');
+      const cagesLeft = structures.filter((s) => s.kind === 'cage').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE OMEGA FORTRESS IN ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/5 | Gens: ${4 - gensLeft}/4 | Cmdr: ${cagesLeft === 0 ? 'OK' : '0/1'} | Shield: ${sw && sw.disabled ? 'OFF' : 'ON'}${bossRef ? ` | OMEGA P${bossRef.phase}/4` : ''}`;
+      }
+    } else if (currentLevel.type === 'endless') {
+      objEl.textContent = `ENDLESS SURVIVAL — Wave ${waveIndex + 1} | Hostiles: ${enemies.length + spawnQueue.length}`;
+    } else if (currentLevel.type === 'invasion') {
+      const vehLeft = structures.filter((s) => s.kind === 'commandVehicle').length;
+      const ptsCaptured = structures.filter((s) => s.kind === 'controlPoint' && s.captured).length;
+      objEl.textContent = `Wave ${waveIndex + 1}/5 | Vehicles: ${3 - vehLeft}/3 | Points: ${ptsCaptured}/2 | Commanders: ${lv9BossStage}/3`;
     } else if (currentLevel.type === 'hqInfiltration') {
       const secLeft = structures.filter((s) => s.kind === 'secSystem').length;
       const storageLeft = structures.filter((s) => s.kind === 'weaponStorage').length;
@@ -3087,6 +5295,14 @@ window.RobotSquad.Engine = (() => {
     } else if (e.code === 'KeyG' && core) {
       guardCoreMode = !guardCoreMode;
       showBanner(guardCoreMode ? 'SQUAD ORDER: GUARD ENERGY CORE' : 'SQUAD ORDER: FOLLOW COMMANDER', 1800);
+    } else if (e.code === 'KeyF') {
+      const modes = ['circle', 'line', 'wedge'];
+      formationMode = modes[(modes.indexOf(formationMode) + 1) % modes.length];
+      showBanner(`FORMATION: ${formationMode.toUpperCase()}`, 1400);
+    } else if (e.code === 'KeyU') {
+      triggerUltimate();
+    } else if (e.code === 'KeyC') {
+      triggerTeamCombo();
     } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
       dashUnit(squad[activeIdx]);
     } else if (e.code === 'KeyP' || e.code === 'Escape') {
@@ -3116,8 +5332,28 @@ window.RobotSquad.Engine = (() => {
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  function startEndlessMode(onEnd) {
+    const endlessCfg = {
+      id: 99,
+      name: 'Endless Survival',
+      subtitle: 'Infinite enemy waves',
+      type: 'endless',
+      theme: { bg: '#070a18', grid: 'rgba(0,240,255,0.10)', wall: '#162447', wallGlow: '#00f0ff' },
+      width: 1900,
+      height: 1300,
+      rewardCoins: 0,
+      rewardMats: 0
+    };
+    LEVELS.push(endlessCfg);
+    startLevel(99, (res) => {
+      LEVELS.pop();
+      onEnd(res);
+    });
+  }
+
   return {
     startLevel,
+    startEndlessMode,
     pause: () => { if (state === 'playing') state = 'paused'; },
     resume: () => { if (state === 'paused') state = 'playing'; },
     stop: () => { state = 'menu'; },

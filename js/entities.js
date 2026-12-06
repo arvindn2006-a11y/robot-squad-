@@ -38,14 +38,14 @@ window.RobotSquad.Entities = (() => {
       ctx.restore();
     }
 
-    // Mega Destroyer Phase 3 Rage Aura & Exposed Weak Point
-    if (unit.isBoss && unit.phase === 3) {
+    // Boss Phase 3/4 Rage & Final Form Aura
+    if (unit.isBoss && unit.phase >= 3) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 0, 68, 0.65)';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = unit.phase === 4 ? 'rgba(255, 209, 102, 0.85)' : 'rgba(255, 0, 68, 0.65)';
+      ctx.lineWidth = unit.phase === 4 ? 4 : 3;
       ctx.setLineDash([8, 6]);
       ctx.beginPath();
-      ctx.arc(0, 0, unit.radius + 20, 0, Math.PI * 2);
+      ctx.arc(0, 0, unit.radius + (unit.phase === 4 ? 26 : 20), 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -485,6 +485,68 @@ window.RobotSquad.Entities = (() => {
       ctx.textAlign = 'center';
       ctx.fillStyle = col;
       ctx.fillText(s.hacked ? 'CMD HACKED' : 'CENTRAL COMMAND', s.x, s.y - 28);
+      ctx.restore();
+      return;
+    } else if (s.kind === 'commandVehicle') {
+      ctx.fillStyle = '#291218';
+      ctx.strokeStyle = '#ff2a55';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-34, -20, 68, 40, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(-14, -10, 28, 20);
+      ctx.restore();
+      drawBar(ctx, s.x, s.y - 28, 64, 6, s.hp / s.maxHp, '#ff2a55');
+      return;
+    } else if (s.kind === 'controlPoint') {
+      const done = s.captured;
+      const pct = Math.min(1, (s.progress || 0) / 100);
+      ctx.fillStyle = done ? 'rgba(16, 185, 129, 0.16)' : 'rgba(56, 189, 248, 0.10)';
+      ctx.strokeStyle = done ? '#10b981' : '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!done && pct > 0) {
+        ctx.strokeStyle = '#00ff9d';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius - 6, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save();
+      ctx.font = 'bold 11px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = done ? '#10b981' : '#38bdf8';
+      ctx.fillText(done ? 'CAPTURED' : `CAPTURE ${Math.round(pct * 100)}%`, s.x, s.y - s.radius - 10);
+      ctx.restore();
+      return;
+    } else if (s.kind === 'omegaSwitch') {
+      const off = s.disabled;
+      const col = off ? '#10b981' : '#ff0044';
+      ctx.fillStyle = '#1b0b18';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-24, -18, 48, 36, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = col;
+      ctx.fillText(off ? 'OMEGA SHIELD OFF' : 'DISABLE OMEGA SHIELD', s.x, s.y - 26);
       ctx.restore();
       return;
     } else if (s.kind === 'hq') {

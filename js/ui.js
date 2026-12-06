@@ -73,6 +73,32 @@ window.RobotSquad.UI = (() => {
       }
       grid.appendChild(card);
     });
+
+    // Endless Survival Mode Card (unlocked after Level 10)
+    const endlessUnlocked = !!save.endlessUnlocked;
+    const eCard = document.createElement('div');
+    eCard.className = `level-card ${endlessUnlocked ? '' : 'locked'}`;
+    eCard.innerHTML = `
+      <div>
+        <div class="level-num">BONUS MODE</div>
+        <div class="level-name">Endless Survival</div>
+        <div class="level-desc">Unlocked after defeating OMEGA PRIME. Survive infinite escalating waves!</div>
+      </div>
+      <div class="level-footer">
+        <span class="stars">${endlessUnlocked ? 'UNLOCKED' : 'LOCKED'}</span>
+        <button class="btn btn-primary" ${endlessUnlocked ? '' : 'disabled'}>${endlessUnlocked ? 'PLAY' : 'LOCKED'}</button>
+      </div>
+    `;
+    if (endlessUnlocked) {
+      eCard.querySelector('button').addEventListener('click', () => {
+        Audio.click();
+        hideAllScreens();
+        hud.classList.remove('hidden');
+        if (touchEnabled) touchEl.classList.remove('hidden');
+        Engine.startEndlessMode(onLevelEnd);
+      });
+    }
+    grid.appendChild(eCard);
   }
 
   function renderHangar() {
@@ -164,6 +190,32 @@ window.RobotSquad.UI = (() => {
 
       grid.appendChild(card);
     });
+
+    // Endless Survival Mode Card (unlocked after Level 10)
+    const endlessUnlocked = !!save.endlessUnlocked;
+    const eCard = document.createElement('div');
+    eCard.className = `level-card ${endlessUnlocked ? '' : 'locked'}`;
+    eCard.innerHTML = `
+      <div>
+        <div class="level-num">BONUS MODE</div>
+        <div class="level-name">Endless Survival</div>
+        <div class="level-desc">Unlocked after defeating OMEGA PRIME. Survive infinite escalating waves!</div>
+      </div>
+      <div class="level-footer">
+        <span class="stars">${endlessUnlocked ? 'UNLOCKED' : 'LOCKED'}</span>
+        <button class="btn btn-primary" ${endlessUnlocked ? '' : 'disabled'}>${endlessUnlocked ? 'PLAY' : 'LOCKED'}</button>
+      </div>
+    `;
+    if (endlessUnlocked) {
+      eCard.querySelector('button').addEventListener('click', () => {
+        Audio.click();
+        hideAllScreens();
+        hud.classList.remove('hidden');
+        if (touchEnabled) touchEl.classList.remove('hidden');
+        Engine.startEndlessMode(onLevelEnd);
+      });
+    }
+    grid.appendChild(eCard);
   }
 
   function launchLevel(levelId) {
@@ -183,10 +235,17 @@ window.RobotSquad.UI = (() => {
     const starsEl = document.getElementById('result-stars');
     const nextBtn = document.getElementById('btn-next-level');
 
+    const save = SaveManager.get();
     if (res.victory) {
-      tagEl.textContent = `SECTOR ${res.level.id} CLEARED`;
-      titleEl.textContent = 'VICTORY';
-      titleEl.className = 'neon-cyan';
+      if (res.level.id === 10) {
+        tagEl.textContent = 'CAMPAIGN COMPLETE // ALL 10 SECTORS CLEARED';
+        titleEl.textContent = 'MISSION COMPLETE';
+        titleEl.className = 'neon-cyan';
+      } else {
+        tagEl.textContent = `SECTOR ${res.level.id} CLEARED`;
+        titleEl.textContent = 'VICTORY';
+        titleEl.className = 'neon-cyan';
+      }
       starsEl.textContent = '★'.repeat(res.stars) + '☆'.repeat(3 - res.stars);
       nextBtn.classList.toggle('hidden', res.level.id >= LEVELS.length);
     } else {
@@ -199,11 +258,18 @@ window.RobotSquad.UI = (() => {
 
     const mins = String(Math.floor(res.time / 60)).padStart(2, '0');
     const secs = String(Math.floor(res.time % 60)).padStart(2, '0');
+    const extraCampaign = (res.victory && res.level.id === 10) ? `
+      <div>Levels Completed: <strong>10 / 10</strong></div>
+      <div>Final Score: <strong style="color:#00f0ff">${res.score}</strong></div>
+      <div style="grid-column:1/-1">Total Campaign Kills: <strong>${save.totalKills || res.kills}</strong> | Endless Mode Unlocked!</div>
+      <div style="grid-column:1/-1">Squad: <strong>${(res.squadNames || []).join(', ')}</strong></div>
+    ` : '';
     document.getElementById('result-stats').innerHTML = `
       <div>Enemies Defeated: <strong>${res.kills}</strong></div>
       <div>Time: <strong>${mins}:${secs}</strong></div>
       <div>Coins Earned: <strong style="color:#ffd166">+${res.coins}</strong></div>
       <div>Materials: <strong style="color:#b565ff">+${res.mats}</strong></div>
+      ${extraCampaign}
     `;
   }
 

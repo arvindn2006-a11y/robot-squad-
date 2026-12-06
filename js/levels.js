@@ -145,6 +145,44 @@ window.RobotSquad.LevelBuilder = (() => {
         { x: 2090, y: 410, w: 70, h: 70 },
         { x: 2090, y: 970, w: 70, h: 70 }
       ];
+    } else if (cfg.id === 9) {
+      // Elite Robot Invasion Warzone: burned buildings & wrecked vehicles
+      chosen = [
+        { x: 460, y: 260, w: 120, h: 75 },
+        { x: 460, y: 1140, w: 120, h: 75 },
+        { x: 960, y: 420, w: 95, h: 65 },
+        { x: 960, y: 1000, w: 95, h: 65 },
+        { x: 1460, y: 300, w: 110, h: 80 },
+        { x: 1460, y: 1100, w: 110, h: 80 },
+        { x: 2020, y: 380, w: 90, h: 90 },
+        { x: 2020, y: 1030, w: 90, h: 90 },
+        { x: 2360, y: 420, w: 80, h: 80 },
+        { x: 2360, y: 1000, w: 80, h: 80 }
+      ];
+    } else if (cfg.id === 10) {
+      // Omega Fortress: 7-area Final War layout
+      chosen = [
+        // Area 1 & 2 divider
+        { x: 460, y: 120, w: 42, h: 340 },
+        { x: 460, y: 1090, w: 42, h: 340 },
+        // Area 2 & 3 divider
+        { x: 980, y: 120, w: 42, h: 320 },
+        { x: 980, y: 1110, w: 42, h: 320 },
+        // Area 3 & 4 divider
+        { x: 1460, y: 120, w: 42, h: 330 },
+        { x: 1460, y: 1100, w: 42, h: 330 },
+        // Area 4 & 5 divider
+        { x: 1840, y: 120, w: 42, h: 340 },
+        { x: 1840, y: 1090, w: 42, h: 340 },
+        // Area 5 & 6 Boss Arena gate
+        { x: 2180, y: 120, w: 44, h: 360 },
+        { x: 2180, y: 1070, w: 44, h: 360 },
+        // Final Boss Arena cover pillars
+        { x: 2380, y: 400, w: 74, h: 74 },
+        { x: 2380, y: 1070, w: 74, h: 74 },
+        { x: 2660, y: 400, w: 74, h: 74 },
+        { x: 2660, y: 1070, w: 74, h: 74 }
+      ];
     } else if (cfg.type === 'defend') {
       chosen = layouts[2];
     } else {
