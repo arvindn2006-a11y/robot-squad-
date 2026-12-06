@@ -6462,6 +6462,7 @@ window.RobotSquad.Engine = (() => {
     getState: () => state,
     getCurrentLevelId: () => currentLevel ? currentLevel.id : 1,
     triggerActiveSpecial: () => triggerSpecial(squad[activeIdx]),
+    dashActive: () => dashUnit(squad[activeIdx]),
     cycleUnit,
     rallySquad,
     setTouchMove: (active, dx, dy) => { touch.active = active; touch.dx = dx; touch.dy = dy; },

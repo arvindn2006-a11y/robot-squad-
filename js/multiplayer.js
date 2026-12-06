@@ -18,6 +18,7 @@ window.RobotSquad.Multiplayer = (() => {
 
   const keys = {};
   const mouse = { x: 0, y: 0, down: false };
+  const touch = { active: false, dx: 0, dy: 0, firing: false };
   const cam = { x: 0, y: 0 };
   let specialQueued = false;
   let onMatchEndCb = null;
@@ -91,6 +92,9 @@ window.RobotSquad.Multiplayer = (() => {
         inMatch = true;
         document.getElementById('screen-multiplayer').classList.add('hidden');
         document.getElementById('hud').classList.remove('hidden');
+        if (('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth <= 900) {
+          document.getElementById('touch-controls').classList.remove('hidden');
+        }
         document.getElementById('hud-squad-list').innerHTML = '';
         startRenderLoop();
       } else if (msg.type === 'state') {
@@ -99,6 +103,7 @@ window.RobotSquad.Multiplayer = (() => {
       } else if (msg.type === 'match_end') {
         inMatch = false;
         stopRenderLoop();
+        document.getElementById('touch-controls').classList.add('hidden');
         const me = msg.results.find((r) => r.id === playerId) || msg.results[0];
         if (me) {
           const save = SaveManager.get();
@@ -151,16 +156,35 @@ window.RobotSquad.Multiplayer = (() => {
     if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
     if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
     if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+    if (touch.active) {
+      dx += touch.dx;
+      dy += touch.dy;
+    }
 
     const me = snapshot && snapshot.players.find((p) => p.id === playerId);
-    const angle = me ? Math.atan2((mouse.y + cam.y) - me.y, (mouse.x + cam.x) - me.x) : 0;
+    let angle = 0;
+    if (me) {
+      if (touch.active) {
+        let near = null, bd = 600;
+        snapshot.players.forEach((p) => {
+          if (p.id !== playerId && p.respawnTimer <= 0 && (activeMode === 'ffa' || p.team !== me.team)) {
+            const d = Math.hypot(p.x - me.x, p.y - me.y);
+            if (d < bd) { bd = d; near = p; }
+          }
+        });
+        if (near) angle = Math.atan2(near.y - me.y, near.x - me.x);
+        else if (Math.hypot(dx, dy) > 0.1) angle = Math.atan2(dy, dx);
+      } else {
+        angle = Math.atan2((mouse.y + cam.y) - me.y, (mouse.x + cam.x) - me.x);
+      }
+    }
 
     ws.send(JSON.stringify({
       type: 'input',
       dx,
       dy,
       angle,
-      fire: mouse.down || !!keys['Space'],
+      fire: mouse.down || !!keys['Space'] || touch.firing,
       special: specialQueued
     }));
     specialQueued = false;
@@ -300,6 +324,10 @@ window.RobotSquad.Multiplayer = (() => {
     joinRoom: (code) => sendSafe({ type: 'join_room', code }),
     matchmake: (mode, mapId) => sendSafe({ type: 'matchmake', mode, mapId }),
     startMatch: () => sendSafe({ type: 'start_match' }),
-    leaveMatch: () => { inMatch = false; stopRenderLoop(); }
+    leaveMatch: () => { inMatch = false; stopRenderLoop(); },
+    isInMatch: () => inMatch,
+    setTouchMove: (active, dx, dy) => { touch.active = active; touch.dx = dx; touch.dy = dy; },
+    setTouchFire: (firing) => { touch.firing = firing; },
+    triggerSpecial: () => { specialQueued = true; }
   };
 })();

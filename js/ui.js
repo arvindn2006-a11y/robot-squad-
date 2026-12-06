@@ -20,7 +20,13 @@ window.RobotSquad.UI = (() => {
 
   const hud = document.getElementById('hud');
   const touchEl = document.getElementById('touch-controls');
-  let touchEnabled = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  let touchEnabled = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || window.innerWidth <= 900;
+  window.addEventListener('touchstart', () => {
+    touchEnabled = true;
+    if (Engine.getState() === 'playing' || Multiplayer.isInMatch()) {
+      touchEl.classList.remove('hidden');
+    }
+  }, { passive: true });
   let hangarReturnTarget = 'title';
 
   function hideAllScreens() {
@@ -907,6 +913,7 @@ window.RobotSquad.UI = (() => {
     }
     joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     Engine.setTouchMove(true, dx / maxR, dy / maxR);
+    Multiplayer.setTouchMove(true, dx / maxR, dy / maxR);
   }
 
   joyZone.addEventListener('touchstart', (e) => {
@@ -920,20 +927,35 @@ window.RobotSquad.UI = (() => {
     e.preventDefault();
     handleJoyMove(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
   });
-  joyZone.addEventListener('touchend', () => {
+  const endJoy = () => {
     joyOrigin = null;
     joyKnob.style.transform = 'translate(-50%, -50%)';
     Engine.setTouchMove(false, 0, 0);
-  });
+    Multiplayer.setTouchMove(false, 0, 0);
+  };
+  joyZone.addEventListener('touchend', endJoy);
+  joyZone.addEventListener('touchcancel', endJoy);
 
-  document.getElementById('touch-btn-fire').addEventListener('touchstart', (e) => {
+  const fireBtn = document.getElementById('touch-btn-fire');
+  fireBtn.addEventListener('touchstart', (e) => {
     e.preventDefault();
     Engine.setTouchFire(true);
+    Multiplayer.setTouchFire(true);
   });
-  document.getElementById('touch-btn-fire').addEventListener('touchend', () => Engine.setTouchFire(false));
+  const endFire = () => {
+    Engine.setTouchFire(false);
+    Multiplayer.setTouchFire(false);
+  };
+  fireBtn.addEventListener('touchend', endFire);
+  fireBtn.addEventListener('touchcancel', endFire);
   document.getElementById('touch-btn-special').addEventListener('touchstart', (e) => {
     e.preventDefault();
     Engine.triggerActiveSpecial();
+    Multiplayer.triggerSpecial();
+  });
+  document.getElementById('touch-btn-dash').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    Engine.dashActive();
   });
   document.getElementById('touch-btn-switch').addEventListener('touchstart', (e) => {
     e.preventDefault();
