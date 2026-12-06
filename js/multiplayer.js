@@ -23,6 +23,21 @@ window.RobotSquad.Multiplayer = (() => {
   let onMatchEndCb = null;
 
   function wsUrl() {
+    const inputEl = document.getElementById('mp-server-url');
+    const typed = inputEl ? inputEl.value.trim() : '';
+    if (typed) {
+      localStorage.setItem('robot_squad_ws_url', typed);
+      return typed;
+    }
+    const params = new URLSearchParams(location.search);
+    const override = params.get('server') || localStorage.getItem('robot_squad_ws_url');
+    if (override) {
+      if (inputEl && !inputEl.value) inputEl.value = override;
+      return override;
+    }
+    if (location.protocol === 'file:' || !location.host) {
+      return 'ws://localhost:8765';
+    }
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${proto}//${location.host}`;
   }

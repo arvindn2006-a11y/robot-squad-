@@ -1,0 +1,12 @@
+{
+  "name": "robot-squad-arena",
+  "version": "1.0.0",
+  "description": "ROBOT SQUAD (G0079) - 50-Level Action Game + Authoritative PvP Arena Server",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
