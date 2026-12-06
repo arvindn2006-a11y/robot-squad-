@@ -25,8 +25,16 @@ window.RobotSquad.Engine = (() => {
   let particles = [];
   let floatTexts = [];
   let obstacles = [];
-  let structures = []; // cages, spawners, hq, barriers
+  let structures = []; // cages, spawners, hq, barriers, chambers, terminals
   let movingLasers = [];
+  let cameras = [];
+  let laserTraps = [];
+  let escapeZone = null;
+  let rescuedCount = 0;
+  let escapeActive = false;
+  let escapeCountdown = 0;
+  let eliteSpawned = false;
+  let hackingTerminal = null;
   let core = null;
 
   // Level state
@@ -129,7 +137,7 @@ window.RobotSquad.Engine = (() => {
       hitFlash: 0,
       stunTimer: 0,
       isEnemy: true,
-      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss',
+      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender',
       phase: 1
     };
     enemies.push(enemy);
@@ -154,6 +162,14 @@ window.RobotSquad.Engine = (() => {
     floatTexts = [];
     structures = [];
     movingLasers = [];
+    cameras = [];
+    laserTraps = [];
+    escapeZone = null;
+    rescuedCount = 0;
+    escapeActive = false;
+    escapeCountdown = currentLevel.escapeTime || 35;
+    eliteSpawned = false;
+    hackingTerminal = null;
     core = null;
     bossRef = null;
 
@@ -274,6 +290,66 @@ window.RobotSquad.Engine = (() => {
     } else if (currentLevel.type === 'boss') {
       spawnEnemy(currentLevel.bossType, worldW - 260, worldH * 0.5);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'rescueFactory') {
+      // Area 1: Factory Entrance
+      spawnEnemy('securityDrone', 340, 320);
+      spawnEnemy('securityDrone', 340, 980);
+      pickups.push(
+        { x: 300, y: 650, type: 'energy', value: 40, color: '#00f0ff', life: 999 },
+        { x: 760, y: 650, type: 'hp', value: 45, color: '#00ff9d', life: 999 },
+        { x: 1360, y: 650, type: 'energy', value: 40, color: '#00f0ff', life: 999 },
+        { x: 1580, y: 650, type: 'hp', value: 55, color: '#00ff9d', life: 999 }
+      );
+
+      // Area 2: Security Checkpoint (Cameras, Laser Traps, Patrol Guards, Terminal #1)
+      cameras = [
+        { x: 560, y: 200, baseAngle: Math.PI * 0.45, angle: Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.3, alertTimer: 0 },
+        { x: 760, y: 1120, baseAngle: -Math.PI * 0.45, angle: -Math.PI * 0.45, range: 230, sweep: 0.7, speed: 1.3, alertTimer: 0 }
+      ];
+      laserTraps = [
+        { x1: 580, y1: 500, x2: 580, y2: 820, period: 3.2, active: false },
+        { x1: 810, y1: 420, x2: 810, y2: 900, period: 2.8, active: false }
+      ];
+      spawnEnemy('guardBot', 620, 520);
+      spawnEnemy('guardBot', 720, 800);
+      spawnEnemy('securityDrone', 700, 300);
+
+      // Security Terminals
+      structures.push(
+        { kind: 'terminal', x: 760, y: 660, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [0, 1] },
+        { kind: 'terminal', x: 1140, y: 675, radius: 22, hp: 9999, maxHp: 9999, hacked: false, unlocks: [2, 3, 4] }
+      );
+
+      // Area 3: 5 Locked Prison Chambers with Captured Friendly Robots
+      const chamberSpots = [
+        { x: 1040, y: 270, bot: 'shield' },
+        { x: 1040, y: 1060, bot: 'medic' },
+        { x: 1260, y: 250, bot: 'sniper' },
+        { x: 1260, y: 675, bot: 'assault' },
+        { x: 1260, y: 1080, bot: 'heavy' }
+      ];
+      chamberSpots.forEach((c, idx) => {
+        structures.push({
+          kind: 'chamber',
+          chamberIdx: idx,
+          x: c.x,
+          y: c.y,
+          radius: 30,
+          hp: 9999,
+          maxHp: 9999,
+          unlocked: false,
+          rescued: false,
+          doorAnim: 0,
+          rescueBot: c.bot
+        });
+      });
+      spawnEnemy('guardBot', 1120, 390);
+      spawnEnemy('guardBot', 1120, 940);
+      spawnEnemy('hunterBot', 1350, 480);
+      spawnEnemy('hunterBot', 1350, 860);
+
+      // Area 5: Escape Extraction Zone (activates after rescue + Elite Defender)
+      escapeZone = { x: worldW - 140, y: worldH * 0.5, radius: 56, active: false };
     }
 
     // Center camera immediately
@@ -688,6 +764,88 @@ window.RobotSquad.Engine = (() => {
       });
     });
 
+    // Level 3: Security Cameras, Laser Traps, Chambers, Terminals, Elite Trigger & Escape
+    if (currentLevel.type === 'rescueFactory') {
+      cameras.forEach((c) => {
+        c.angle = c.baseAngle + Math.sin(elapsed * c.speed) * c.sweep;
+        c.alertTimer = Math.max(0, c.alertTimer - dt);
+        if (leader && !leader.dead && c.alertTimer <= 0) {
+          const dist = Math.hypot(leader.x - c.x, leader.y - c.y);
+          if (dist < c.range) {
+            let diff = Math.atan2(leader.y - c.y, leader.x - c.x) - c.angle;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            if (Math.abs(diff) < 0.35) {
+              c.alertTimer = 5.5;
+              Audio.alarm();
+              showBanner('CAMERA ALERT! SECURITY DRONE DEPLOYED!', 1800);
+              if (enemies.length < 14) spawnEnemy('securityDrone', c.x, c.y + 30);
+            }
+          }
+        }
+      });
+
+      laserTraps.forEach((tr) => {
+        tr.active = (elapsed % tr.period) < (tr.period * 0.55);
+        if (!tr.active) return;
+        squad.forEach((u) => {
+          if (u.dead || (u.laserCd && u.laserCd > 0)) return;
+          const dx = tr.x2 - tr.x1;
+          const dy = tr.y2 - tr.y1;
+          const lenSq = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((u.x - tr.x1) * dx + (u.y - tr.y1) * dy) / lenSq));
+          const px = tr.x1 + t * dx;
+          const py = tr.y1 + t * dy;
+          if (Math.hypot(u.x - px, u.y - py) < u.radius + 5) {
+            u.laserCd = 0.55;
+            damageSquadUnit(u, 15);
+            explode(u.x, u.y, '#ff2a55', 8, 110);
+          }
+        });
+      });
+
+      structures.forEach((st) => {
+        if (st.kind === 'terminal' && !st.hacked && !hackingTerminal && leader && !leader.dead) {
+          if (Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + leader.radius + 18) {
+            openHackMiniGame(st);
+          }
+        }
+        if (st.kind === 'chamber') {
+          if (st.unlocked && st.doorAnim < 1) {
+            st.doorAnim = Math.min(1, st.doorAnim + dt * 1.8);
+          }
+          if (st.unlocked && !st.rescued && leader && !leader.dead) {
+            if (Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + leader.radius + 26) {
+              st.rescued = true;
+              rescuedCount++;
+              const rescuedBot = createSquadUnit(st.rescueBot, st.x, st.y);
+              squad.push(rescuedBot);
+              renderSquadHUD();
+              Audio.hackSuccess();
+              explode(st.x, st.y, '#10b981', 16, 150);
+              showBanner(`RESCUED ${rescuedBot.name.toUpperCase()} (${rescuedCount}/5)!`, 2000);
+            }
+          }
+        }
+      });
+
+      if (!eliteSpawned && leader && (leader.x > 1470 || rescuedCount >= 5)) {
+        eliteSpawned = true;
+        spawnEnemy('eliteDefender', 1780, worldH * 0.5);
+      }
+
+      if (eliteSpawned && !bossRef && rescuedCount >= 5 && !escapeActive) {
+        escapeActive = true;
+        if (escapeZone) escapeZone.active = true;
+        Audio.alarm();
+        showBanner('SELF-DESTRUCT ARMED! ESCAPE TO EAST EXIT!', 3200);
+      }
+
+      if (escapeActive) {
+        escapeCountdown = Math.max(0, escapeCountdown - dt);
+      }
+    }
+
     // Camera smooth follow
     if (leader) {
       const targetCamX = leader.x - canvas.width / 2;
@@ -830,6 +988,87 @@ window.RobotSquad.Engine = (() => {
               damage: e.damage, radius: 4.5, color: '#f43f8e', rangeLeft: 440, isEnemy: true
             });
           });
+        }
+      } else if (e.ai === 'securityDrone') {
+        // Flying drone that weaves and fires fast plasma shots
+        const hover = Math.sin(elapsed * 4.5 + i) * 0.5;
+        if (bestD > 190) {
+          e.vx = Math.cos(angle + hover) * e.speed;
+          e.vy = Math.sin(angle + hover) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * 0.85;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * 0.85;
+        }
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          projectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(angle) * 440, vy: Math.sin(angle) * 440,
+            damage: e.damage, radius: 4.5, color: '#38bdf8', rangeLeft: 380, isEnemy: true
+          });
+        }
+      } else if (e.ai === 'hunterBot') {
+        // Relentless chaser that pursues squad and deals melee pulse strikes
+        e.vx = Math.cos(angle) * e.speed;
+        e.vy = Math.sin(angle) * e.speed;
+        if (bestD < e.radius + target.radius + 8 && e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          if (target === core) core.hp -= e.damage;
+          else damageSquadUnit(target, e.damage);
+        }
+      } else if (e.ai === 'guardBot') {
+        // Patrols near spawn until player enters detection radius
+        if (bestD < 380 || e.alerted) {
+          e.alerted = true;
+          if (bestD > 180) {
+            e.vx = Math.cos(angle) * e.speed;
+            e.vy = Math.sin(angle) * e.speed;
+          } else {
+            e.vx *= 0.8;
+            e.vy *= 0.8;
+          }
+          if (e.fireCd <= 0 && bestD < e.range) {
+            e.fireCd = e.fireRate;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(angle) * 410, vy: Math.sin(angle) * 410,
+              damage: e.damage, radius: 5, color: '#f43f5e', rangeLeft: 420, isEnemy: true
+            });
+          }
+        } else {
+          e.vx = Math.cos(elapsed * 0.9 + i) * 45;
+          e.vy = Math.sin(elapsed * 0.9 + i) * 45;
+        }
+      } else if (e.ai === 'eliteDefender') {
+        // Level 3 Mini-Boss: 4-way burst + radial shockwave
+        if (bestD > 220) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * 0.85;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * 0.85;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          [-0.22, -0.07, 0.07, 0.22].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 460, vy: Math.sin(a) * 460,
+              damage: e.damage, radius: 6, color: '#ff1e56', rangeLeft: 560, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 4.0;
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + elapsed;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 340, vy: Math.sin(a) * 340,
+              damage: e.damage * 0.85, radius: 5.5, color: '#f97316', rangeLeft: 500, isEnemy: true
+            });
+          }
         }
       } else if (e.ai === 'commandBoss') {
         // Level 2 Mini-Boss: agile strafe + 3-bolt aimed burst + radial pulse
@@ -1107,9 +1346,72 @@ window.RobotSquad.Engine = (() => {
     checkEndConditions();
   }
 
+  function openHackMiniGame(terminal) {
+    hackingTerminal = terminal;
+    state = 'paused';
+
+    const overlay = document.createElement('div');
+    overlay.id = 'hack-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(4,8,18,0.86);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:80;';
+
+    let step = 1;
+    const order = [1, 2, 3].sort(() => Math.random() - 0.5);
+
+    overlay.innerHTML = `
+      <div style="background:#0b1328;border:1px solid #00f0ff;border-radius:14px;padding:24px;max-width:380px;width:90%;text-align:center;box-shadow:0 0 36px rgba(0,240,255,0.28);color:#e8f1ff;font-family:Segoe UI,sans-serif;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:2px;color:#00f0ff;margin-bottom:6px;">SECURITY TERMINAL</div>
+        <h3 style="margin-bottom:8px;">DECRYPT PRISON LOCK</h3>
+        <p style="font-size:13px;color:#8ba0c2;margin-bottom:16px;">Tap nodes in ascending order: <strong style="color:#00ff9d;">1 → 2 → 3</strong></p>
+        <div id="hack-nodes" style="display:flex;justify-content:center;gap:14px;margin-bottom:16px;"></div>
+        <div id="hack-msg" style="font-size:12px;color:#ffd166;min-height:18px;"></div>
+      </div>
+    `;
+
+    const nodesWrap = overlay.querySelector('#hack-nodes');
+    const msgEl = overlay.querySelector('#hack-msg');
+    order.forEach((num) => {
+      const btn = document.createElement('button');
+      btn.textContent = num;
+      btn.style.cssText = 'width:62px;height:62px;border-radius:10px;border:2px solid #00f0ff;background:rgba(0,240,255,0.12);color:#fff;font-size:22px;font-weight:800;cursor:pointer;';
+      btn.addEventListener('click', () => {
+        if (num === step) {
+          Audio.click();
+          btn.style.background = '#10b981';
+          btn.style.borderColor = '#10b981';
+          btn.disabled = true;
+          step++;
+          if (step > 3) {
+            terminal.hacked = true;
+            (terminal.unlocks || []).forEach((idx) => {
+              const ch = structures.find((s) => s.kind === 'chamber' && s.chamberIdx === idx);
+              if (ch) ch.unlocked = true;
+            });
+            Audio.hackSuccess();
+            overlay.remove();
+            hackingTerminal = null;
+            state = 'playing';
+            showBanner('TERMINAL HACKED! PRISON DOORS UNLOCKED!', 2400);
+          }
+        } else {
+          Audio.alarm();
+          msgEl.textContent = 'Wrong sequence! Resetting...';
+          step = 1;
+          nodesWrap.querySelectorAll('button').forEach((b) => {
+            b.disabled = false;
+            b.style.background = 'rgba(0,240,255,0.12)';
+            b.style.borderColor = '#00f0ff';
+          });
+        }
+      });
+      nodesWrap.appendChild(btn);
+    });
+
+    document.body.appendChild(overlay);
+  }
+
   function checkEndConditions() {
     const anyAlive = squad.some((s) => !s.dead);
-    if (!anyAlive || (core && core.hp <= 0)) {
+    if (!anyAlive || (core && core.hp <= 0) || (escapeActive && escapeCountdown <= 0)) {
       endLevel(false);
       return;
     }
@@ -1120,6 +1422,10 @@ window.RobotSquad.Engine = (() => {
       won = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0 && enemies.length === 0;
     } else if (t === 'rescue') {
       won = structures.filter((s) => s.kind === 'cage').length === 0;
+    } else if (t === 'rescueFactory') {
+      const leader = squad[activeIdx];
+      won = escapeActive && escapeZone && leader && !leader.dead &&
+        Math.hypot(leader.x - escapeZone.x, leader.y - escapeZone.y) < escapeZone.radius + leader.radius;
     } else if (t === 'factory') {
       won = structures.filter((s) => s.kind === 'spawner').length === 0;
     } else if (t === 'survive') {
@@ -1194,6 +1500,14 @@ window.RobotSquad.Engine = (() => {
       objEl.textContent = `Defend Core — Wave ${waveIndex + 1}/${currentLevel.waves.length} (${enemies.length + spawnQueue.length} left)`;
     } else if (currentLevel.type === 'rescue') {
       objEl.textContent = `Destroy Energy Cages (${currentLevel.cageCount - structures.length}/${currentLevel.cageCount} rescued)`;
+    } else if (currentLevel.type === 'rescueFactory') {
+      const aliveCount = squad.filter((s) => !s.dead).length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE TO EAST EXIT: ${Math.ceil(escapeCountdown)}s! | Squad: ${aliveCount}`;
+      } else {
+        const area = active.x < 430 ? 'Entrance' : active.x < 890 ? 'Checkpoint' : active.x < 1470 ? 'Chambers' : 'Elite Arena';
+        objEl.textContent = `${area} — Rescued: ${rescuedCount}/5 | Squad: ${aliveCount}${bossRef ? ' | Defeat Elite Defender' : ''}`;
+      }
     } else if (currentLevel.type === 'factory') {
       objEl.textContent = `Destroy Assembly Pods (${structures.filter((s) => s.kind === 'spawner').length} remaining)`;
     } else if (currentLevel.type === 'survive') {
@@ -1298,6 +1612,9 @@ window.RobotSquad.Engine = (() => {
     });
 
     if (core) Entities.drawCore(ctx, core);
+    if (escapeZone) Entities.drawEscapeZone(ctx, escapeZone);
+    cameras.forEach((c) => Entities.drawCamera(ctx, c));
+    laserTraps.forEach((tr) => Entities.drawLaserTrap(ctx, tr));
     movingLasers.forEach((l) => Entities.drawMovingLaser(ctx, l));
     structures.forEach((s) => Entities.drawStructure(ctx, s));
     pickups.forEach((p) => Entities.drawPickup(ctx, p));

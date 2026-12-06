@@ -50,6 +50,25 @@ window.RobotSquad.LevelBuilder = (() => {
         { x: w * 0.74, y: h * 0.28, w: 65, h: 65 },
         { x: w * 0.74, y: h * 0.68, w: 65, h: 65 }
       ];
+    } else if (cfg.id === 3) {
+      // Abandoned Factory 5-area layout: Entrance -> Checkpoint -> Chambers -> Arena -> Escape
+      chosen = [
+        // Area 1 & 2 divider walls (with central & side corridors)
+        { x: 430, y: 120, w: 40, h: 320 },
+        { x: 430, y: 900, w: 40, h: 320 },
+        // Area 2 checkpoint cover
+        { x: 650, y: 360, w: 70, h: 90 },
+        { x: 650, y: 880, w: 70, h: 90 },
+        // Area 2 & 3 divider walls
+        { x: 890, y: 120, w: 40, h: 280 },
+        { x: 890, y: 940, w: 40, h: 280 },
+        // Area 3 & 4 divider walls
+        { x: 1470, y: 120, w: 40, h: 290 },
+        { x: 1470, y: 940, w: 40, h: 290 },
+        // Area 4 Elite Defender arena pillars
+        { x: 1680, y: 340, w: 65, h: 65 },
+        { x: 1680, y: 940, w: 65, h: 65 }
+      ];
     } else if (cfg.type === 'defend') {
       chosen = layouts[2];
     } else {

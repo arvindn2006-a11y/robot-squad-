@@ -59,6 +59,14 @@ window.RobotSquad.Audio = (() => {
       setTimeout(() => playTone(659, 659, 0.12, 'triangle', 0.08), 120);
       setTimeout(() => playTone(784, 1046, 0.26, 'triangle', 0.09), 240);
     },
+    hackSuccess: () => {
+      playTone(620, 920, 0.09, 'sine', 0.08);
+      setTimeout(() => playTone(920, 1280, 0.14, 'sine', 0.08), 90);
+    },
+    alarm: () => {
+      playTone(540, 320, 0.14, 'sawtooth', 0.07);
+      setTimeout(() => playTone(540, 320, 0.14, 'sawtooth', 0.07), 160);
+    },
     defeat: () => {
       playTone(340, 220, 0.2, 'sawtooth', 0.08);
       setTimeout(() => playTone(220, 110, 0.35, 'sawtooth', 0.09), 200);

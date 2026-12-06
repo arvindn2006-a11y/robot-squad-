@@ -237,6 +237,71 @@ window.RobotSquad.Entities = (() => {
       ctx.restore();
       drawBar(ctx, s.x, s.y - hh - 12, 52, 5, s.hp / s.maxHp, '#f59e0b');
       return;
+    } else if (s.kind === 'chamber') {
+      // Animated locked prison chamber
+      const open = s.doorAnim || 0; // 0 = locked, 1 = open
+      ctx.fillStyle = s.unlocked ? 'rgba(16, 185, 129, 0.14)' : 'rgba(255, 42, 85, 0.12)';
+      ctx.strokeStyle = s.unlocked ? '#10b981' : '#ff2a55';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-26, -26, 52, 52, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Captured friendly bot inside
+      if (!s.rescued) {
+        ctx.fillStyle = '#00f0ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Sliding animated prison door bars
+      if (open < 0.98) {
+        const slide = open * 24;
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.85)';
+        ctx.fillRect(-22, -22, 22 - slide * 0.9, 44);
+        ctx.fillRect(slide * 0.9, -22, 22 - slide * 0.9, 44);
+        ctx.strokeStyle = '#ff2a55';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-8, -22 + slide);
+        ctx.lineTo(-8, 22 - slide);
+        ctx.moveTo(8, -22 + slide);
+        ctx.lineTo(8, 22 - slide);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = s.rescued ? '#10b981' : s.unlocked ? '#00f0ff' : '#ff8fa3';
+      ctx.fillText(s.rescued ? 'RESCUED' : s.unlocked ? 'UNLOCKED' : 'LOCKED', s.x, s.y - 32);
+      ctx.restore();
+      return;
+    } else if (s.kind === 'terminal') {
+      // Hackable Security Terminal
+      const col = s.hacked ? '#10b981' : '#00f0ff';
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-18, -14, 36, 28, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.fillRect(-11, -8, 22, 10);
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = col;
+      ctx.fillText(s.hacked ? 'HACKED' : '[HACK]', s.x, s.y - 20);
+      ctx.restore();
+      return;
     } else if (s.kind === 'hq') {
       ctx.fillStyle = '#2b0917';
       ctx.strokeStyle = '#ff2a55';
@@ -326,11 +391,86 @@ window.RobotSquad.Entities = (() => {
     ctx.restore();
   }
 
+  function drawCamera(ctx, camObj) {
+    ctx.save();
+    ctx.translate(camObj.x, camObj.y);
+    // Vision cone
+    ctx.fillStyle = camObj.alertTimer > 0 ? 'rgba(255, 42, 85, 0.28)' : 'rgba(245, 158, 11, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, camObj.range, camObj.angle - 0.35, camObj.angle + 0.35);
+    ctx.closePath();
+    ctx.fill();
+
+    // Camera housing
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = camObj.alertTimer > 0 ? '#ff2a55' : '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLaserTrap(ctx, trap) {
+    ctx.save();
+    const active = trap.active;
+    if (active) {
+      ctx.strokeStyle = 'rgba(255, 42, 85, 0.35)';
+      ctx.lineWidth = 12;
+      ctx.beginPath();
+      ctx.moveTo(trap.x1, trap.y1);
+      ctx.lineTo(trap.x2, trap.y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff2a55';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(trap.x1, trap.y1);
+      ctx.lineTo(trap.x2, trap.y2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(trap.x1, trap.y1);
+      ctx.lineTo(trap.x2, trap.y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  function drawEscapeZone(ctx, zone) {
+    if (!zone || !zone.active) return;
+    ctx.save();
+    ctx.translate(zone.x, zone.y);
+    const pulse = 0.88 + Math.sin(performance.now() * 0.008) * 0.12;
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, zone.radius * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 12px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#10b981';
+    ctx.fillText('ESCAPE EXIT', 0, -zone.radius - 10);
+    ctx.restore();
+  }
+
   return {
     drawRobotSprite,
     drawCore,
     drawStructure,
     drawPickup,
-    drawMovingLaser
+    drawMovingLaser,
+    drawCamera,
+    drawLaserTrap,
+    drawEscapeZone
   };
 })();
