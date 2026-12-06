@@ -10,6 +10,7 @@ window.RobotSquad.Entities = (() => {
 
   function drawRobotSprite(ctx, unit, isPlayerControlled) {
     ctx.save();
+    if (unit.stealthed) ctx.globalAlpha = 0.18;
     ctx.translate(unit.x, unit.y);
 
     // Active selection ring
@@ -24,15 +25,27 @@ window.RobotSquad.Entities = (() => {
       ctx.restore();
     }
 
-    // Shield dome effect
-    if (unit.shieldTimer > 0) {
+    // Shield dome effect (squad Shield Bot or shielded Boss)
+    if (unit.shieldTimer > 0 || unit.shielded) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = unit.shielded ? 'rgba(255, 42, 85, 0.92)' : 'rgba(56, 189, 248, 0.9)';
+      ctx.fillStyle = unit.shielded ? 'rgba(255, 42, 85, 0.14)' : 'rgba(56, 189, 248, 0.16)';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.arc(0, 0, unit.radius + 14, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Mega Destroyer Phase 3 Rage Aura & Exposed Weak Point
+    if (unit.isBoss && unit.phase === 3) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 0, 68, 0.65)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, unit.radius + 20, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -116,6 +129,25 @@ window.RobotSquad.Entities = (() => {
       ctx.beginPath();
       ctx.arc(0, 0, r + 4, -0.75, 0.75);
       ctx.stroke();
+    }
+
+    // Destructible Boss Armor Plates & Critical Weak Point
+    if (unit.isBoss && unit.armorPlates > 0) {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5, -0.9, 0.9);
+      ctx.stroke();
+      if (unit.armorPlates > 1) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5, Math.PI - 0.9, Math.PI + 0.9);
+        ctx.stroke();
+      }
+    } else if (unit.isBoss && unit.weakPointExposed) {
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();
@@ -327,6 +359,70 @@ window.RobotSquad.Entities = (() => {
       ctx.fillText(s.cd > 0 ? `COOLDOWN ${Math.ceil(s.cd)}s` : (isRepair ? 'REPAIR CORE' : 'CORE SHIELD'), s.x, s.y - s.radius - 8);
       ctx.restore();
       return;
+    } else if (s.kind === 'generator') {
+      ctx.fillStyle = '#240f36';
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(192, 132, 252, ${0.45 + 0.3 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawBar(ctx, s.x, s.y - s.radius - 14, 54, 6, s.hp / s.maxHp, '#c084fc');
+      return;
+    } else if (s.kind === 'powerSwitch') {
+      const off = s.disabled;
+      const col = off ? '#10b981' : '#f59e0b';
+      ctx.fillStyle = '#1e1b18';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-22, -16, 44, 32, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = col;
+      ctx.fillText(off ? 'POWER DISABLED' : 'POWER SWITCH', s.x, s.y - 24);
+      ctx.restore();
+      return;
+    } else if (s.kind === 'commTower') {
+      const on = s.activated;
+      const col = on ? '#10b981' : '#c084fc';
+      ctx.fillStyle = '#141229';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = col;
+      ctx.fillText(on ? 'TOWER ONLINE' : 'ACTIVATE TOWER', s.x, s.y - s.radius - 10);
+      ctx.restore();
+      return;
     } else if (s.kind === 'hq') {
       ctx.fillStyle = '#2b0917';
       ctx.strokeStyle = '#ff2a55';
@@ -515,6 +611,108 @@ window.RobotSquad.Entities = (() => {
     }
   }
 
+  function drawShockwave(ctx, sw) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife);
+    ctx.strokeStyle = sw.color || '#ff2a55';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawConveyorBelt(ctx, belt) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
+    ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.fillRect(belt.x, belt.y, belt.w, belt.h);
+    ctx.strokeRect(belt.x, belt.y, belt.w, belt.h);
+
+    // Animated directional chevrons
+    const t = (performance.now() * 0.06) % 32;
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.65)';
+    ctx.lineWidth = 2.5;
+    if (belt.vx !== 0) {
+      const dir = belt.vx > 0 ? 1 : -1;
+      for (let x = belt.x + 16; x < belt.x + belt.w - 12; x += 32) {
+        const cx = x + (dir > 0 ? t - 16 : 16 - t);
+        if (cx < belt.x + 6 || cx > belt.x + belt.w - 6) continue;
+        const cy = belt.y + belt.h / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - dir * 8, cy - 10);
+        ctx.lineTo(cx + dir * 6, cy);
+        ctx.lineTo(cx - dir * 8, cy + 10);
+        ctx.stroke();
+      }
+    } else {
+      const dir = belt.vy > 0 ? 1 : -1;
+      for (let y = belt.y + 16; y < belt.y + belt.h - 12; y += 32) {
+        const cy = y + (dir > 0 ? t - 16 : 16 - t);
+        if (cy < belt.y + 6 || cy > belt.y + belt.h - 6) continue;
+        const cx = belt.x + belt.w / 2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, cy - dir * 8);
+        ctx.lineTo(cx, cy + dir * 6);
+        ctx.lineTo(cx + 10, cy - dir * 8);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawCrusher(ctx, cr) {
+    ctx.save();
+    const active = cr.active;
+    ctx.fillStyle = active ? 'rgba(255, 42, 85, 0.38)' : 'rgba(245, 158, 11, 0.12)';
+    ctx.strokeStyle = active ? '#ff2a55' : '#f59e0b';
+    ctx.lineWidth = active ? 3 : 2;
+    ctx.fillRect(cr.x, cr.y, cr.w, cr.h);
+    ctx.strokeRect(cr.x, cr.y, cr.w, cr.h);
+
+    ctx.font = 'bold 10px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = active ? '#fff' : '#fbbf24';
+    ctx.fillText(active ? 'CRUSH!' : 'CRUSHER', cr.x + cr.w / 2, cr.y + cr.h / 2 + 4);
+    ctx.restore();
+  }
+
+  function drawReviveBeacon(ctx, u) {
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    const pulse = 0.85 + Math.sin(performance.now() * 0.008) * 0.15;
+    ctx.strokeStyle = '#00ff9d';
+    ctx.fillStyle = 'rgba(0, 255, 157, 0.18)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 10px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#00ff9d';
+    ctx.fillText('REVIVE', 0, -26);
+    ctx.restore();
+  }
+
+  function drawWeatherRain(ctx, cw, ch) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1.2;
+    const t = performance.now() * 0.45;
+    ctx.beginPath();
+    for (let i = 0; i < 65; i++) {
+      const rx = ((i * 173 + t * 0.4) % cw);
+      const ry = ((i * 97 + t * 1.3) % ch);
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 6, ry + 16);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   return {
     drawRobotSprite,
     drawCore,
@@ -524,6 +722,11 @@ window.RobotSquad.Entities = (() => {
     drawCamera,
     drawLaserTrap,
     drawEscapeZone,
-    drawAllyTurret
+    drawAllyTurret,
+    drawShockwave,
+    drawConveyorBelt,
+    drawCrusher,
+    drawReviveBeacon,
+    drawWeatherRain
   };
 })();

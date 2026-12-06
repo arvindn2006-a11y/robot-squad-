@@ -36,8 +36,14 @@ window.RobotSquad.Engine = (() => {
   let eliteSpawned = false;
   let hackingTerminal = null;
   let allyTurrets = [];
+  let shockwaves = [];
+  let conveyorBelts = [];
+  let crushers = [];
+  let powerDisabled = false;
+  let guardianSpawned = false;
   let wavePrepTimer = 0;
   let guardCoreMode = false;
+  let bossIntroShown = false;
   let core = null;
 
   // Level state
@@ -116,6 +122,9 @@ window.RobotSquad.Engine = (() => {
       shieldTimer: 0,
       boostTimer: 0,
       hitFlash: 0,
+      ammo: 50,
+      maxAmmo: 50,
+      reviveProgress: 0,
       isEnemy: false,
       dead: false
     };
@@ -140,7 +149,11 @@ window.RobotSquad.Engine = (() => {
       hitFlash: 0,
       stunTimer: 0,
       isEnemy: true,
-      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot',
+      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot' || tpl.ai === 'megaDestroyerLv5' || tpl.ai === 'factoryGuardian',
+      armorPlates: tpl.ai === 'megaDestroyerLv5' ? 2 : 0,
+      armorHp: tpl.ai === 'megaDestroyerLv5' ? 160 : 0,
+      weakPointExposed: false,
+      shielded: false,
       phase: 1
     };
     enemies.push(enemy);
@@ -174,8 +187,14 @@ window.RobotSquad.Engine = (() => {
     eliteSpawned = false;
     hackingTerminal = null;
     allyTurrets = [];
+    shockwaves = [];
+    conveyorBelts = [];
+    crushers = [];
+    powerDisabled = false;
+    guardianSpawned = false;
     wavePrepTimer = 0;
     guardCoreMode = false;
+    bossIntroShown = false;
     core = null;
     bossRef = null;
 
@@ -195,7 +214,7 @@ window.RobotSquad.Engine = (() => {
     // Spawn player squad
     const save = SaveManager.get();
     const deployed = (save.deployedBots && save.deployedBots.length) ? save.deployedBots : ['commander', 'assault'];
-    const startX = currentLevel.type === 'defend' ? worldW * 0.5 : 180;
+    const startX = (currentLevel.type === 'defend' || currentLevel.type === 'ambush') ? worldW * 0.5 : 180;
     const startY = currentLevel.type === 'defend' ? worldH * 0.5 + 95 : worldH * 0.5;
     squad = deployed.map((id, idx) => createSquadUnit(id, startX + (idx % 2) * 44, startY + Math.floor(idx / 2) * 44));
     activeIdx = 0;
@@ -317,9 +336,150 @@ window.RobotSquad.Engine = (() => {
       spawnEnemy('turret', worldW - 360, worldH * 0.5 - 140);
       spawnEnemy('turret', worldW - 360, worldH * 0.5 + 140);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'ambush') {
+      const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
+      if (escapeActive) {
+        objEl.textContent = `EXTRACTION IN ${Math.ceil(escapeCountdown)}s! | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/6 | Towers: ${towersOnline}/3 | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      }
+    } else if (currentLevel.type === 'factoryRun') {
+      const machinesLeft = structures.filter((s) => s.kind === 'spawner').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE TO EAST EXIT: ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Machines: ${4 - machinesLeft}/4 | Power: ${powerDisabled ? 'OFF' : 'ON'}${bossRef ? ' | Defeat Factory Guardian' : ''}`;
+      }
+    } else if (currentLevel.type === 'megaBase') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE TO EAST EXIT: ${Math.ceil(escapeCountdown)}s!`;
+      } else if (gensLeft > 0) {
+        objEl.textContent = `Destroy Shield Generators (${3 - gensLeft}/3) to disable Boss Shield`;
+      } else if (bossRef) {
+        objEl.textContent = `MEGA DESTROYER — Phase ${bossRef.phase}/3${bossRef.weakPointExposed ? ' (WEAK-POINT EXPOSED!)' : ''}`;
+      }
     } else if (currentLevel.type === 'boss') {
       spawnEnemy(currentLevel.bossType, worldW - 260, worldH * 0.5);
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.guards);
+    } else if (currentLevel.type === 'ambush') {
+      const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
+      if (escapeActive) {
+        objEl.textContent = `EXTRACTION IN ${Math.ceil(escapeCountdown)}s! | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/6 | Towers: ${towersOnline}/3 | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      }
+    } else if (currentLevel.type === 'factoryRun') {
+      const machinesLeft = structures.filter((s) => s.kind === 'spawner').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE TO EAST EXIT: ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Machines: ${4 - machinesLeft}/4 | Power: ${powerDisabled ? 'OFF' : 'ON'}${bossRef ? ' | Defeat Factory Guardian' : ''}`;
+      }
+    } else if (currentLevel.type === 'megaBase') {
+      // Area 1: Underground Entrance
+      spawnEnemy('scout', 380, 420);
+      spawnEnemy('trooper', 410, 960);
+
+      // Area 2: 3 Enemy Shield Generators + Laser Traps
+      [
+        { x: 740, y: 260 },
+        { x: 880, y: 700 },
+        { x: 740, y: 1120 }
+      ].forEach((g) => {
+        structures.push({ kind: 'generator', x: g.x, y: g.y, radius: 28, hp: 210, maxHp: 210 });
+      });
+      laserTraps = [
+        { x1: 640, y1: 480, x2: 640, y2: 920, period: 3.0, active: false },
+        { x1: 960, y1: 420, x2: 960, y2: 980, period: 2.6, active: false }
+      ];
+      spawnEnemy('guardBot', 720, 520);
+      spawnEnemy('guardBot', 820, 880);
+
+      // Area 3: Elite Enemy Squad
+      spawnEnemy('suppressor', 1240, 420);
+      spawnEnemy('sniperDrone', 1380, 320);
+      spawnEnemy('heavyMech', 1320, 700);
+      spawnEnemy('sniperDrone', 1380, 1080);
+
+      // Ammunition & Energy Upgrades across zones
+      pickups.push(
+        { x: 350, y: 700, type: 'energy', value: 45, color: '#00f0ff', life: 999 },
+        { x: 1020, y: 700, type: 'hp', value: 55, color: '#00ff9d', life: 999 },
+        { x: 1520, y: 700, type: 'energy', value: 50, color: '#00f0ff', life: 999 },
+        { x: 1740, y: 700, type: 'hp', value: 60, color: '#00ff9d', life: 999 }
+      );
+
+      // Area 4: Mega Destroyer Boss (shielded until generators are destroyed)
+      const mega = spawnEnemy('megaDestroyerLv5', 2140, worldH * 0.5);
+      if (mega) mega.shielded = true;
+      escapeZone = { x: worldW - 140, y: worldH * 0.5, radius: 58, active: false };
+    } else if (currentLevel.type === 'ambush') {
+      const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
+      if (escapeActive) {
+        objEl.textContent = `EXTRACTION IN ${Math.ceil(escapeCountdown)}s! | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/6 | Towers: ${towersOnline}/3 | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      }
+    } else if (currentLevel.type === 'factoryRun') {
+      // Area 1: Factory Entrance + Hidden Upgrade
+      spawnEnemy('workerBot', 340, 460);
+      spawnEnemy('workerBot', 340, 920);
+      pickups.push(
+        { x: 140, y: 160, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1235, y: 170, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1820, y: 1220, type: 'energy', value: 55, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 2: Production Floor (Conveyor Belts, Crushers, 2 Production Machines)
+      conveyorBelts = [
+        { x: 560, y: 420, w: 360, h: 74, vx: 115, vy: 0 },
+        { x: 560, y: 900, w: 360, h: 74, vx: -115, vy: 0 },
+        { x: 1520, y: 660, w: 320, h: 80, vx: 120, vy: 0 }
+      ];
+      crushers = [
+        { x: 700, y: 540, w: 90, h: 90, period: 3.0, active: false },
+        { x: 700, y: 760, w: 90, h: 90, period: 3.0, active: false },
+        { x: 1640, y: 440, w: 90, h: 90, period: 2.7, active: false }
+      ];
+      structures.push(
+        { kind: 'spawner', x: 640, y: 260, radius: 30, hp: 230, maxHp: 230, spawnCd: 3.0, spawnPool: ['workerBot', 'weldingDrone'] },
+        { kind: 'spawner', x: 860, y: 1120, radius: 30, hp: 230, maxHp: 230, spawnCd: 4.0, spawnPool: ['workerBot', 'weldingDrone'] },
+        // Area 3: Power Control Switch
+        { kind: 'powerSwitch', x: 1235, y: 700, radius: 26, hp: 9999, maxHp: 9999, disabled: false },
+        // Area 4: Robot Assembly Chamber (2 more Production Machines)
+        { kind: 'spawner', x: 1620, y: 260, radius: 30, hp: 250, maxHp: 250, spawnCd: 3.5, spawnPool: ['weldingDrone', 'securityMech'] },
+        { kind: 'spawner', x: 1760, y: 1080, radius: 30, hp: 250, maxHp: 250, spawnCd: 4.5, spawnPool: ['workerBot', 'securityMech'] }
+      );
+
+      laserTraps = [
+        { x1: 1120, y1: 520, x2: 1120, y2: 880, period: 2.8, active: false },
+        { x1: 1350, y1: 520, x2: 1350, y2: 880, period: 2.8, active: false }
+      ];
+
+      spawnEnemy('weldingDrone', 780, 700);
+      spawnEnemy('securityMech', 1240, 520);
+      spawnEnemy('heavyLoader', 1680, 700);
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'ambush') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // 3 Emergency Communication Towers
+      [
+        { x: 420, y: 260 },
+        { x: 1580, y: 260 },
+        { x: 960, y: 1120 }
+      ].forEach((ct) => {
+        structures.push({ kind: 'commTower', x: ct.x, y: ct.y, radius: 28, hp: 9999, maxHp: 9999, activated: false });
+      });
+
+      // Initial Ammo, Health & Combat Shield pickups
+      pickups.push(
+        { x: worldW * 0.5 - 120, y: worldH * 0.5, type: 'ammo', value: 25, color: '#fbbf24', life: 999 },
+        { x: worldW * 0.5 + 120, y: worldH * 0.5, type: 'shield', value: 6, color: '#38bdf8', life: 999 },
+        { x: worldW * 0.5, y: worldH * 0.5 - 120, type: 'hp', value: 50, color: '#00ff9d', life: 999 }
+      );
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
     } else if (currentLevel.type === 'rescueFactory') {
       // Area 1: Factory Entrance
       spawnEnemy('securityDrone', 340, 320);
@@ -424,6 +584,14 @@ window.RobotSquad.Engine = (() => {
 
   function fireWeapon(unit, angle) {
     if (unit.fireCd > 0) return;
+    if (currentLevel && currentLevel.type === 'ambush') {
+      if (unit.ammo <= 0) {
+        unit.fireCd = 0.6;
+        addFloatText(unit.x, unit.y - 24, 'NO AMMO!', '#fbbf24');
+        return;
+      }
+      unit.ammo = Math.max(0, unit.ammo - 1);
+    }
     unit.fireCd = unit.fireRate;
     const muzzleX = unit.x + Math.cos(angle) * (unit.radius + 8);
     const muzzleY = unit.y + Math.sin(angle) * (unit.radius + 8);
@@ -565,9 +733,30 @@ window.RobotSquad.Engine = (() => {
   }
 
   function damageEnemy(e, dmg) {
-    e.hp -= dmg;
+    if (e.shielded) {
+      addFloatText(e.x, e.y - e.radius - 10, 'SHIELDED!', '#ff2a55');
+      return;
+    }
+    if (e.phase === 3 && e.armorPlates > 0) {
+      e.armorHp -= dmg;
+      e.hitFlash = 0.08;
+      addFloatText(e.x, e.y - e.radius - 10, `ARMOR -${Math.round(dmg)}`, '#f59e0b');
+      if (e.armorHp <= 0) {
+        e.armorPlates--;
+        e.armorHp = 140;
+        explode(e.x, e.y, '#f59e0b', 18, 200);
+        Audio.explosion();
+        if (e.armorPlates <= 0) {
+          e.weakPointExposed = true;
+          showBanner('ARMOR SHATTERED! WEAK-POINT EXPOSED!', 2200);
+        }
+      }
+      return;
+    }
+    const finalDmg = e.weakPointExposed ? dmg * 1.65 : dmg;
+    e.hp -= finalDmg;
     e.hitFlash = 0.08;
-    addFloatText(e.x, e.y - e.radius - 8, `-${Math.round(dmg)}`, '#ffd166');
+    addFloatText(e.x, e.y - e.radius - 8, `${e.weakPointExposed ? 'CRIT ' : ''}-${Math.round(finalDmg)}`, e.weakPointExposed ? '#ff2a55' : '#ffd166');
   }
 
   function damageCore(dmg) {
@@ -581,8 +770,8 @@ window.RobotSquad.Engine = (() => {
   }
 
   function damageSquadUnit(u, dmg) {
-    if (u.shieldTimer > 0) {
-      addFloatText(u.x, u.y - u.radius - 10, 'SHIELDED', '#38bdf8');
+    if (u.shieldTimer > 0 || (u.dashInvuln && u.dashInvuln > 0)) {
+      addFloatText(u.x, u.y - u.radius - 10, u.dashInvuln > 0 ? 'DODGED!' : 'SHIELDED', '#38bdf8');
       return;
     }
     u.hp -= dmg;
@@ -602,6 +791,18 @@ window.RobotSquad.Engine = (() => {
       }
       renderSquadHUD();
     }
+  }
+
+  function dashUnit(u) {
+    if (!u || u.dead || (u.dashCd && u.dashCd > 0)) return;
+    u.dashCd = 2.0;
+    u.dashInvuln = 0.28;
+    const a = Math.hypot(u.vx, u.vy) > 20 ? Math.atan2(u.vy, u.vx) : u.angle;
+    u.x = Math.max(u.radius + 10, Math.min(worldW - u.radius - 10, u.x + Math.cos(a) * 115));
+    u.y = Math.max(u.radius + 10, Math.min(worldH - u.radius - 10, u.y + Math.sin(a) * 115));
+    explode(u.x, u.y, '#00f0ff', 10, 140);
+    Audio.switchBot();
+    addFloatText(u.x, u.y - 22, 'DASH!', '#00f0ff');
   }
 
   function switchUnit(idx) {
@@ -726,8 +927,10 @@ window.RobotSquad.Engine = (() => {
       if (s.kind === 'spawner') {
         s.spawnCd -= dt;
         if (s.spawnCd <= 0 && enemies.length < 16) {
-          s.spawnCd = 6.2;
-          spawnEnemy(Math.random() < 0.5 ? 'scout' : 'trooper', s.x, s.y + 36);
+          s.spawnCd = powerDisabled ? 9.5 : 6.2;
+          const pool = s.spawnPool || ['scout', 'trooper'];
+          const pick = pool[Math.floor(Math.random() * pool.length)];
+          spawnEnemy(pick, s.x, s.y + 36);
         }
       }
     });
@@ -741,6 +944,8 @@ window.RobotSquad.Engine = (() => {
       u.shieldTimer = Math.max(0, u.shieldTimer - dt);
       u.boostTimer = Math.max(0, u.boostTimer - dt);
       u.hitFlash = Math.max(0, u.hitFlash - dt);
+      u.dashCd = Math.max(0, (u.dashCd || 0) - dt);
+      u.dashInvuln = Math.max(0, (u.dashInvuln || 0) - dt);
       u.energy = Math.min(u.maxEnergy, u.energy + dt * 9);
 
       const spd = u.speed * (u.boostTimer > 0 ? 1.3 : 1);
@@ -865,7 +1070,198 @@ window.RobotSquad.Engine = (() => {
       });
     });
 
-    // Level 3: Security Cameras, Laser Traps, Chambers, Terminals, Elite Trigger & Escape
+    // Level 7: Comm Towers, Squad Revival, Extraction Countdown
+    if (currentLevel.type === 'ambush') {
+      structures.forEach((st) => {
+        if (st.kind === 'commTower' && !st.activated && leader && !leader.dead) {
+          if (Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + leader.radius + 16) {
+            st.activated = true;
+            Audio.hackSuccess();
+            const online = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
+            showBanner(`COMM TOWER ACTIVATED (${online}/3)!`, 2000);
+          }
+        }
+      });
+
+      // Squadmate revival
+      if (leader && !leader.dead) {
+        squad.forEach((s) => {
+          if (s.dead && Math.hypot(leader.x - s.x, leader.y - s.y) < 58) {
+            s.reviveProgress = (s.reviveProgress || 0) + dt;
+            if (s.reviveProgress >= 1.4) {
+              s.dead = false;
+              s.hp = Math.round(s.maxHp * 0.55);
+              s.ammo = s.maxAmmo;
+              s.reviveProgress = 0;
+              Audio.heal();
+              renderSquadHUD();
+              addFloatText(s.x, s.y - 24, 'REVIVED!', '#00ff9d');
+            }
+          } else if (s.dead) {
+            s.reviveProgress = 0;
+          }
+        });
+      }
+
+      const allWavesDone = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0 && enemies.length === 0;
+      const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
+      if (allWavesDone && towersOnline >= 3 && !escapeActive) {
+        escapeActive = true;
+        escapeCountdown = 35;
+        if (escapeZone) escapeZone.active = true;
+        Audio.hackSuccess();
+        showBanner('ALL TOWERS ONLINE! REACH EXTRACTION ZONE!', 3000);
+      }
+      if (escapeActive) {
+        escapeCountdown = Math.max(0, escapeCountdown - dt);
+      }
+    }
+
+    // Level 6: Conveyor Belts, Crushers, Power Switch, Laser Traps, Guardian & Escape
+    if (currentLevel.type === 'factoryRun') {
+      // Conveyor belt push on squad & enemies
+      conveyorBelts.forEach((b) => {
+        squad.forEach((u) => {
+          if (!u.dead && u.x > b.x && u.x < b.x + b.w && u.y > b.y && u.y < b.y + b.h) {
+            u.x += b.vx * dt;
+            u.y += b.vy * dt;
+          }
+        });
+        enemies.forEach((e) => {
+          if (e.x > b.x && e.x < b.x + b.w && e.y > b.y && e.y < b.y + b.h) {
+            e.x += b.vx * dt;
+            e.y += b.vy * dt;
+          }
+        });
+      });
+
+      // Industrial crushers
+      crushers.forEach((cr) => {
+        cr.active = (elapsed % cr.period) > (cr.period * 0.72);
+        if (!cr.active) return;
+        squad.forEach((u) => {
+          if (!u.dead && !(u.laserCd > 0) && u.x > cr.x && u.x < cr.x + cr.w && u.y > cr.y && u.y < cr.y + cr.h) {
+            u.laserCd = 0.6;
+            damageSquadUnit(u, 22);
+            cam.shake = Math.max(cam.shake, 5);
+            explode(u.x, u.y, '#f59e0b', 10, 140);
+          }
+        });
+      });
+
+      // Power switch & laser traps
+      structures.forEach((st) => {
+        if (st.kind === 'powerSwitch' && !st.disabled && leader && !leader.dead) {
+          if (Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + leader.radius + 14) {
+            st.disabled = true;
+            powerDisabled = true;
+            Audio.hackSuccess();
+            showBanner('FACTORY POWER DISABLED! LASER TRAPS OFFLINE!', 2600);
+          }
+        }
+      });
+
+      if (!powerDisabled) {
+        laserTraps.forEach((tr) => {
+          tr.active = (elapsed % tr.period) < (tr.period * 0.55);
+          if (!tr.active) return;
+          squad.forEach((u) => {
+            if (u.dead || (u.laserCd && u.laserCd > 0)) return;
+            const dx = tr.x2 - tr.x1;
+            const dy = tr.y2 - tr.y1;
+            const lenSq = dx * dx + dy * dy || 1;
+            const t = Math.max(0, Math.min(1, ((u.x - tr.x1) * dx + (u.y - tr.y1) * dy) / lenSq));
+            const px = tr.x1 + t * dx;
+            const py = tr.y1 + t * dy;
+            if (Math.hypot(u.x - px, u.y - py) < u.radius + 5) {
+              u.laserCd = 0.55;
+              damageSquadUnit(u, 15);
+              explode(u.x, u.y, '#ff2a55', 8, 110);
+            }
+          });
+        });
+      } else {
+        laserTraps.forEach((tr) => { tr.active = false; });
+      }
+
+      const machinesLeft = structures.filter((s) => s.kind === 'spawner').length;
+      if (!guardianSpawned && leader && (leader.x > 1910 || (machinesLeft === 0 && powerDisabled))) {
+        guardianSpawned = true;
+        spawnEnemy('factoryGuardian', 2220, worldH * 0.5);
+      }
+
+      if (guardianSpawned && !bossRef && machinesLeft === 0 && powerDisabled && !escapeActive) {
+        escapeActive = true;
+        escapeCountdown = 30;
+        if (escapeZone) escapeZone.active = true;
+        Audio.hackSuccess();
+        showBanner('FACTORY GUARDIAN DEFEATED! ESCAPE TO EAST EXIT!', 3000);
+      }
+      if (escapeActive) {
+        escapeCountdown = Math.max(0, escapeCountdown - dt);
+      }
+    }
+
+    // Level 5: Generators, Laser Traps, Shockwaves, Boss Intro & Escape
+    if (currentLevel.type === 'megaBase') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      if (bossRef) {
+        const wasShielded = bossRef.shielded;
+        bossRef.shielded = gensLeft > 0;
+        if (wasShielded && !bossRef.shielded) {
+          Audio.hackSuccess();
+          showBanner('GENERATORS DESTROYED! MEGA DESTROYER SHIELD DOWN!', 2600);
+        }
+      }
+      if (!bossIntroShown && leader && leader.x > 1590 && bossRef) {
+        bossIntroShown = true;
+        cam.shake = 10;
+        Audio.bossAlert();
+        showBanner('BOSS ARENA: MEGA DESTROYER ENGAGED!', 3000);
+      }
+      laserTraps.forEach((tr) => {
+        tr.active = (elapsed % tr.period) < (tr.period * 0.55);
+        if (!tr.active) return;
+        squad.forEach((u) => {
+          if (u.dead || (u.laserCd && u.laserCd > 0)) return;
+          const dx = tr.x2 - tr.x1;
+          const dy = tr.y2 - tr.y1;
+          const lenSq = dx * dx + dy * dy || 1;
+          const t = Math.max(0, Math.min(1, ((u.x - tr.x1) * dx + (u.y - tr.y1) * dy) / lenSq));
+          const px = tr.x1 + t * dx;
+          const py = tr.y1 + t * dy;
+          if (Math.hypot(u.x - px, u.y - py) < u.radius + 5) {
+            u.laserCd = 0.55;
+            damageSquadUnit(u, 15);
+            explode(u.x, u.y, '#ff2a55', 8, 110);
+          }
+        });
+      });
+      if (!bossRef && gensLeft === 0 && !escapeActive) {
+        escapeActive = true;
+        escapeCountdown = 30;
+        if (escapeZone) escapeZone.active = true;
+        Audio.alarm();
+        showBanner('MEGA DESTROYER DEFEATED! ESCAPE TO EAST EXIT!', 3000);
+      }
+      if (escapeActive) {
+        escapeCountdown = Math.max(0, escapeCountdown - dt);
+      }
+    }
+
+    // Update ground shockwaves
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.radius += sw.speed * dt;
+      sw.life -= dt;
+      squad.forEach((u) => {
+        if (!u.dead && !sw.hitSet.has(u) && Math.abs(Math.hypot(u.x - sw.x, u.y - sw.y) - sw.radius) < u.radius + 10) {
+          sw.hitSet.add(u);
+          damageSquadUnit(u, sw.damage);
+        }
+      });
+      if (sw.life <= 0) shockwaves.splice(i, 1);
+    }
     if (currentLevel.type === 'rescueFactory') {
       cameras.forEach((c) => {
         c.angle = c.baseAngle + Math.sin(elapsed * c.speed) * c.sweep;
@@ -1261,6 +1657,151 @@ window.RobotSquad.Engine = (() => {
           }
           if (enemies.length < 6) spawnEnemy('swarmDrone', e.x + 45, e.y);
         }
+      } else if (e.ai === 'rocketBot') {
+        // Long-range explosive rocket attacker
+        if (bestD > e.range * 0.85) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else if (bestD < 240) {
+          e.vx = -Math.cos(angle) * e.speed * 0.7;
+          e.vy = -Math.sin(angle) * e.speed * 0.7;
+        } else {
+          e.vx *= 0.8; e.vy *= 0.8;
+        }
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          projectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(angle) * 350, vy: Math.sin(angle) * 350,
+            damage: e.damage, radius: 7, color: '#f97316', rangeLeft: 560, isEnemy: true
+          });
+        }
+      } else if (e.ai === 'stealthDrone') {
+        // Briefly turns invisible, then decloaks to fire
+        e.stealthed = (elapsed % 4.5) < 2.1;
+        e.vx = Math.cos(angle + Math.sin(elapsed * 3 + i) * 0.4) * e.speed;
+        e.vy = Math.sin(angle + Math.sin(elapsed * 3 + i) * 0.4) * e.speed;
+        if (!e.stealthed && e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          projectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(angle) * 450, vy: Math.sin(angle) * 450,
+            damage: e.damage, radius: 4.5, color: '#818cf8', rangeLeft: 380, isEnemy: true
+          });
+        }
+      } else if (e.ai === 'eliteHunter') {
+        // Relentlessly tracks player with 3-bolt bursts
+        e.vx = Math.cos(angle) * e.speed;
+        e.vy = Math.sin(angle) * e.speed;
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          [-0.14, 0, 0.14].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 470, vy: Math.sin(a) * 470,
+              damage: e.damage, radius: 5, color: '#ff2a55', rangeLeft: 480, isEnemy: true
+            });
+          });
+        }
+      } else if (e.ai === 'factoryGuardian') {
+        // Level 6 Mini-Boss: 3-bolt burst + 10-way radial pulse + worker summon
+        if (bestD > 230) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * 0.85;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * 0.85;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          [-0.18, 0, 0.18].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 450, vy: Math.sin(a) * 450,
+              damage: e.damage, radius: 6, color: '#ff2a55', rangeLeft: 560, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 4.2;
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * Math.PI * 2 + elapsed;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 330, vy: Math.sin(a) * 330,
+              damage: e.damage * 0.85, radius: 5.5, color: '#f97316', rangeLeft: 480, isEnemy: true
+            });
+          }
+          if (enemies.length < 5) spawnEnemy('workerBot', e.x - 45, e.y);
+        }
+      } else if (e.ai === 'megaDestroyerLv5') {
+        // Level 5 Boss: 3 Phases based on HP ratio
+        const hpRatio = e.hp / e.maxHp;
+        const nextPhase = hpRatio > 0.66 ? 1 : hpRatio > 0.33 ? 2 : 3;
+        if (nextPhase !== e.phase) {
+          e.phase = nextPhase;
+          cam.shake = 10;
+          Audio.bossAlert();
+          showBanner(e.phase === 2 ? 'MEGA DESTROYER: PHASE 2 OVERCLOCK!' : 'MEGA DESTROYER: PHASE 3 RAGE MODE!', 2600);
+        }
+
+        // Wait inside Boss Arena until squad approaches or generators are down
+        if (!bossIntroShown && e.shielded && bestD > 560) {
+          e.vx = 0; e.vy = 0;
+        } else {
+          const spdMult = e.phase === 1 ? 1 : e.phase === 2 ? 1.35 : 1.55;
+          if (bestD > 250) {
+            e.vx = Math.cos(angle) * e.speed * spdMult;
+            e.vy = Math.sin(angle) * e.speed * spdMult;
+          } else {
+            e.vx = Math.cos(angle + Math.PI / 2) * e.speed * spdMult * 0.8;
+            e.vy = Math.sin(angle + Math.PI / 2) * e.speed * spdMult * 0.8;
+          }
+
+          if (e.fireCd <= 0) {
+            e.fireCd = e.phase === 3 ? 0.65 : e.phase === 2 ? 0.8 : e.fireRate;
+            const offsets = e.phase === 1 ? [-0.16, 0, 0.16] : [-0.28, -0.14, 0, 0.14, 0.28];
+            offsets.forEach((off) => {
+              const a = angle + off;
+              projectiles.push({
+                x: e.x, y: e.y,
+                vx: Math.cos(a) * 470, vy: Math.sin(a) * 470,
+                damage: e.damage, radius: 6.5, color: '#ff0044', rangeLeft: 620, isEnemy: true
+              });
+            });
+          }
+
+          if (e.specialCd <= 0) {
+            e.specialCd = e.phase === 3 ? 3.2 : 4.2;
+            if (e.phase === 1) {
+              // Ground shockwave + drone summon
+              shockwaves.push({ x: e.x, y: e.y, radius: 30, speed: 240, life: 1.3, maxLife: 1.3, damage: 22, color: '#ff2a55', hitSet: new Set() });
+              if (enemies.length < 5) spawnEnemy('swarmDrone', e.x - 50, e.y);
+            } else if (e.phase === 2) {
+              // Explosive missile barrage
+              for (let m = -1; m <= 1; m++) {
+                const a = angle + m * 0.35;
+                projectiles.push({
+                  x: e.x, y: e.y,
+                  vx: Math.cos(a) * 340, vy: Math.sin(a) * 340,
+                  damage: e.damage * 1.2, radius: 8, color: '#f97316', rangeLeft: 600, isEnemy: true
+                });
+              }
+            } else {
+              // Phase 3 Rage: Powerful rotating spiral energy attack
+              for (let k = 0; k < 14; k++) {
+                const a = (k / 14) * Math.PI * 2 + elapsed * 2.2;
+                projectiles.push({
+                  x: e.x, y: e.y,
+                  vx: Math.cos(a) * 360, vy: Math.sin(a) * 360,
+                  damage: e.damage * 0.9, radius: 6, color: '#ffd166', rangeLeft: 560, isEnemy: true
+                });
+              }
+            }
+          }
+        }
       } else if (e.ai === 'eliteDefender') {
         // Level 3 Mini-Boss: 4-way burst + radial shockwave
         if (bestD > 220) {
@@ -1524,6 +2065,12 @@ window.RobotSquad.Engine = (() => {
           } else if (pk.type === 'hp') {
             s.hp = Math.min(s.maxHp, s.hp + pk.value);
             addFloatText(pk.x, pk.y, `+${pk.value} HP`, '#00ff9d');
+          } else if (pk.type === 'ammo') {
+            s.ammo = Math.min(s.maxAmmo, s.ammo + pk.value);
+            addFloatText(pk.x, pk.y, `+${pk.value} AMMO`, '#fbbf24');
+          } else if (pk.type === 'shield') {
+            s.shieldTimer = Math.max(s.shieldTimer, pk.value);
+            addFloatText(pk.x, pk.y, 'COMBAT SHIELD!', '#38bdf8');
           }
           collected = true;
           break;
@@ -1548,7 +2095,7 @@ window.RobotSquad.Engine = (() => {
     }
 
     // Wave progression
-    if ((currentLevel.type === 'eliminate' || currentLevel.type === 'waves' || currentLevel.type === 'defend') &&
+    if ((currentLevel.type === 'eliminate' || currentLevel.type === 'waves' || currentLevel.type === 'defend' || currentLevel.type === 'ambush') &&
         spawnQueue.length === 0 && enemies.length === 0) {
       if (waveIndex + 1 < currentLevel.waves.length) {
         const clearedNum = waveIndex + 1;
@@ -1557,6 +2104,13 @@ window.RobotSquad.Engine = (() => {
         if (currentLevel.type === 'defend') {
           wavePrepTimer = 5.0;
           showBanner(`WAVE ${clearedNum} CLEARED! NEXT WAVE IN 5s`, 2600);
+        } else if (currentLevel.type === 'ambush') {
+          showBanner(`AMBUSH WAVE ${clearedNum} SURVIVED! SUPPLY DROP INCOMING!`, 2600);
+          pickups.push(
+            { x: worldW * 0.5 - 60, y: worldH * 0.5, type: 'ammo', value: 30, color: '#fbbf24', life: 40 },
+            { x: worldW * 0.5 + 60, y: worldH * 0.5, type: 'hp', value: 50, color: '#00ff9d', life: 40 },
+            { x: worldW * 0.5, y: worldH * 0.5 + 60, type: 'shield', value: 6, color: '#38bdf8', life: 40 }
+          );
         } else {
           showBanner(`WAVE ${clearedNum} CLEARED! WAVE ${waveIndex + 1} INCOMING!`, 2400);
         }
@@ -1649,7 +2203,7 @@ window.RobotSquad.Engine = (() => {
       won = waveIndex + 1 >= currentLevel.waves.length && spawnQueue.length === 0 && enemies.length === 0;
     } else if (t === 'rescue') {
       won = structures.filter((s) => s.kind === 'cage').length === 0;
-    } else if (t === 'rescueFactory') {
+    } else if (t === 'rescueFactory' || t === 'megaBase' || t === 'factoryRun' || t === 'ambush') {
       const leader = squad[activeIdx];
       won = escapeActive && escapeZone && leader && !leader.dead &&
         Math.hypot(leader.x - escapeZone.x, leader.y - escapeZone.y) < escapeZone.radius + leader.radius;
@@ -1731,6 +2285,72 @@ window.RobotSquad.Engine = (() => {
       }
     } else if (currentLevel.type === 'rescue') {
       objEl.textContent = `Destroy Energy Cages (${currentLevel.cageCount - structures.length}/${currentLevel.cageCount} rescued)`;
+    } else if (currentLevel.type === 'ambush') {
+      const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
+      if (escapeActive) {
+        objEl.textContent = `EXTRACTION IN ${Math.ceil(escapeCountdown)}s! | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/6 | Towers: ${towersOnline}/3 | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      }
+    } else if (currentLevel.type === 'factoryRun') {
+      // Area 1: Factory Entrance + Hidden Upgrade
+      spawnEnemy('workerBot', 340, 460);
+      spawnEnemy('workerBot', 340, 920);
+      pickups.push(
+        { x: 140, y: 160, type: 'energy', value: 55, color: '#00f0ff', life: 999 },
+        { x: 1235, y: 170, type: 'hp', value: 60, color: '#00ff9d', life: 999 },
+        { x: 1820, y: 1220, type: 'energy', value: 55, color: '#00f0ff', life: 999 }
+      );
+
+      // Area 2: Production Floor (Conveyor Belts, Crushers, 2 Production Machines)
+      conveyorBelts = [
+        { x: 560, y: 420, w: 360, h: 74, vx: 115, vy: 0 },
+        { x: 560, y: 900, w: 360, h: 74, vx: -115, vy: 0 },
+        { x: 1520, y: 660, w: 320, h: 80, vx: 120, vy: 0 }
+      ];
+      crushers = [
+        { x: 700, y: 540, w: 90, h: 90, period: 3.0, active: false },
+        { x: 700, y: 760, w: 90, h: 90, period: 3.0, active: false },
+        { x: 1640, y: 440, w: 90, h: 90, period: 2.7, active: false }
+      ];
+      structures.push(
+        { kind: 'spawner', x: 640, y: 260, radius: 30, hp: 230, maxHp: 230, spawnCd: 3.0, spawnPool: ['workerBot', 'weldingDrone'] },
+        { kind: 'spawner', x: 860, y: 1120, radius: 30, hp: 230, maxHp: 230, spawnCd: 4.0, spawnPool: ['workerBot', 'weldingDrone'] },
+        // Area 3: Power Control Switch
+        { kind: 'powerSwitch', x: 1235, y: 700, radius: 26, hp: 9999, maxHp: 9999, disabled: false },
+        // Area 4: Robot Assembly Chamber (2 more Production Machines)
+        { kind: 'spawner', x: 1620, y: 260, radius: 30, hp: 250, maxHp: 250, spawnCd: 3.5, spawnPool: ['weldingDrone', 'securityMech'] },
+        { kind: 'spawner', x: 1760, y: 1080, radius: 30, hp: 250, maxHp: 250, spawnCd: 4.5, spawnPool: ['workerBot', 'securityMech'] }
+      );
+
+      laserTraps = [
+        { x1: 1120, y1: 520, x2: 1120, y2: 880, period: 2.8, active: false },
+        { x1: 1350, y1: 520, x2: 1350, y2: 880, period: 2.8, active: false }
+      ];
+
+      spawnEnemy('weldingDrone', 780, 700);
+      spawnEnemy('securityMech', 1240, 520);
+      spawnEnemy('heavyLoader', 1680, 700);
+
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 56, active: false };
+    } else if (currentLevel.type === 'ambush') {
+      spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+      // 3 Emergency Communication Towers
+      [
+        { x: 420, y: 260 },
+        { x: 1580, y: 260 },
+        { x: 960, y: 1120 }
+      ].forEach((ct) => {
+        structures.push({ kind: 'commTower', x: ct.x, y: ct.y, radius: 28, hp: 9999, maxHp: 9999, activated: false });
+      });
+
+      // Initial Ammo, Health & Combat Shield pickups
+      pickups.push(
+        { x: worldW * 0.5 - 120, y: worldH * 0.5, type: 'ammo', value: 25, color: '#fbbf24', life: 999 },
+        { x: worldW * 0.5 + 120, y: worldH * 0.5, type: 'shield', value: 6, color: '#38bdf8', life: 999 },
+        { x: worldW * 0.5, y: worldH * 0.5 - 120, type: 'hp', value: 50, color: '#00ff9d', life: 999 }
+      );
+      escapeZone = { x: worldW - 130, y: worldH * 0.5, radius: 58, active: false };
     } else if (currentLevel.type === 'rescueFactory') {
       const aliveCount = squad.filter((s) => !s.dead).length;
       if (escapeActive) {
@@ -1745,6 +2365,29 @@ window.RobotSquad.Engine = (() => {
       objEl.textContent = `Survive the Ambush: ${Math.ceil(surviveTimer)}s remaining`;
     } else if (currentLevel.type === 'hq') {
       objEl.textContent = 'Destroy the Crimson Citadel HQ';
+    } else if (currentLevel.type === 'ambush') {
+      const towersOnline = structures.filter((s) => s.kind === 'commTower' && s.activated).length;
+      if (escapeActive) {
+        objEl.textContent = `EXTRACTION IN ${Math.ceil(escapeCountdown)}s! | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      } else {
+        objEl.textContent = `Wave ${waveIndex + 1}/6 | Towers: ${towersOnline}/3 | Ammo: ${active.ammo}/${active.maxAmmo}`;
+      }
+    } else if (currentLevel.type === 'factoryRun') {
+      const machinesLeft = structures.filter((s) => s.kind === 'spawner').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE TO EAST EXIT: ${Math.ceil(escapeCountdown)}s!`;
+      } else {
+        objEl.textContent = `Machines: ${4 - machinesLeft}/4 | Power: ${powerDisabled ? 'OFF' : 'ON'}${bossRef ? ' | Defeat Factory Guardian' : ''}`;
+      }
+    } else if (currentLevel.type === 'megaBase') {
+      const gensLeft = structures.filter((s) => s.kind === 'generator').length;
+      if (escapeActive) {
+        objEl.textContent = `ESCAPE TO EAST EXIT: ${Math.ceil(escapeCountdown)}s!`;
+      } else if (gensLeft > 0) {
+        objEl.textContent = `Destroy Shield Generators (${3 - gensLeft}/3) to disable Boss Shield`;
+      } else if (bossRef) {
+        objEl.textContent = `MEGA DESTROYER — Phase ${bossRef.phase}/3${bossRef.weakPointExposed ? ' (WEAK-POINT EXPOSED!)' : ''}`;
+      }
     } else if (currentLevel.type === 'boss') {
       objEl.textContent = bossRef ? `Defeat ${bossRef.name}` : 'Clear remaining hostiles';
     }
@@ -1843,8 +2486,11 @@ window.RobotSquad.Engine = (() => {
     });
 
     if (core) Entities.drawCore(ctx, core);
+    conveyorBelts.forEach((b) => Entities.drawConveyorBelt(ctx, b));
+    crushers.forEach((cr) => Entities.drawCrusher(ctx, cr));
     allyTurrets.forEach((t) => Entities.drawAllyTurret(ctx, t));
     if (escapeZone) Entities.drawEscapeZone(ctx, escapeZone);
+    shockwaves.forEach((sw) => Entities.drawShockwave(ctx, sw));
     cameras.forEach((c) => Entities.drawCamera(ctx, c));
     laserTraps.forEach((tr) => Entities.drawLaserTrap(ctx, tr));
     movingLasers.forEach((l) => Entities.drawMovingLaser(ctx, l));
@@ -1854,6 +2500,7 @@ window.RobotSquad.Engine = (() => {
     // Squad & Enemies
     squad.forEach((s, idx) => {
       if (!s.dead) Entities.drawRobotSprite(ctx, s, idx === activeIdx);
+      else if (currentLevel && currentLevel.type === 'ambush') Entities.drawReviveBeacon(ctx, s);
     });
     enemies.forEach((e) => Entities.drawRobotSprite(ctx, e, false));
 
@@ -1890,8 +2537,9 @@ window.RobotSquad.Engine = (() => {
 
     ctx.restore();
 
-    // Level 7 Dark Canyon vignette
+    // Level 7 Dark Canyon / Ruined City rain & vignette
     if (currentLevel && currentLevel.id === 7 && state === 'playing') {
+      Entities.drawWeatherRain(ctx, canvas.width, canvas.height);
       const grad = ctx.createRadialGradient(
         canvas.width / 2, canvas.height / 2, 160,
         canvas.width / 2, canvas.height / 2, Math.max(canvas.width, canvas.height) * 0.65
@@ -1919,6 +2567,8 @@ window.RobotSquad.Engine = (() => {
     } else if (e.code === 'KeyG' && core) {
       guardCoreMode = !guardCoreMode;
       showBanner(guardCoreMode ? 'SQUAD ORDER: GUARD ENERGY CORE' : 'SQUAD ORDER: FOLLOW COMMANDER', 1800);
+    } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      dashUnit(squad[activeIdx]);
     } else if (e.code === 'KeyP' || e.code === 'Escape') {
       window.RobotSquad.UI.togglePause();
     }

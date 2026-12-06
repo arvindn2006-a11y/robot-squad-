@@ -69,6 +69,60 @@ window.RobotSquad.LevelBuilder = (() => {
         { x: 1680, y: 340, w: 65, h: 65 },
         { x: 1680, y: 940, w: 65, h: 65 }
       ];
+    } else if (cfg.id === 5) {
+      // Underground Military Base: 4 areas -> Entrance, Generators, Elite Squad, Mega Destroyer Arena
+      chosen = [
+        // Area 1 & 2 divider
+        { x: 510, y: 120, w: 42, h: 330 },
+        { x: 510, y: 950, w: 42, h: 330 },
+        // Area 2 generator cover
+        { x: 760, y: 380, w: 70, h: 80 },
+        { x: 760, y: 920, w: 70, h: 80 },
+        // Area 2 & 3 divider
+        { x: 1070, y: 120, w: 42, h: 310 },
+        { x: 1070, y: 970, w: 42, h: 310 },
+        // Area 3 & 4 Boss Arena gate
+        { x: 1590, y: 120, w: 44, h: 340 },
+        { x: 1590, y: 940, w: 44, h: 340 },
+        // Boss Arena tactical cover pillars
+        { x: 1840, y: 360, w: 72, h: 72 },
+        { x: 1840, y: 960, w: 72, h: 72 },
+        { x: 2120, y: 360, w: 72, h: 72 },
+        { x: 2120, y: 960, w: 72, h: 72 }
+      ];
+    } else if (cfg.id === 6) {
+      // Underground Factory 5-area layout
+      chosen = [
+        // Area 1 & 2 divider
+        { x: 470, y: 120, w: 40, h: 330 },
+        { x: 470, y: 950, w: 40, h: 330 },
+        // Area 2 & 3 divider
+        { x: 1010, y: 120, w: 40, h: 310 },
+        { x: 1010, y: 970, w: 40, h: 310 },
+        // Area 3 Power Control cover
+        { x: 1200, y: 390, w: 70, h: 80 },
+        { x: 1200, y: 920, w: 70, h: 80 },
+        // Area 3 & 4 divider
+        { x: 1440, y: 120, w: 40, h: 320 },
+        { x: 1440, y: 960, w: 40, h: 320 },
+        // Area 4 & 5 Boss Arena divider
+        { x: 1910, y: 120, w: 42, h: 340 },
+        { x: 1910, y: 940, w: 42, h: 340 },
+        // Area 5 Boss Arena pillars
+        { x: 2130, y: 380, w: 68, h: 68 },
+        { x: 2130, y: 950, w: 68, h: 68 }
+      ];
+    } else if (cfg.id === 7) {
+      // Abandoned Futuristic City: ruined buildings & broken vehicles
+      chosen = [
+        { x: w * 0.22, y: h * 0.22, w: 130, h: 80 },
+        { x: w * 0.72, y: h * 0.22, w: 130, h: 80 },
+        { x: w * 0.22, y: h * 0.72, w: 130, h: 80 },
+        { x: w * 0.72, y: h * 0.72, w: 130, h: 80 },
+        // Broken street vehicles / barricades near center
+        { x: w * 0.45, y: h * 0.34, w: 95, h: 42 },
+        { x: w * 0.48, y: h * 0.62, w: 95, h: 42 }
+      ];
     } else if (cfg.type === 'defend') {
       chosen = layouts[2];
     } else {
