@@ -9,6 +9,19 @@ const PORT = Number(process.env.PORT || 8765);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DB_PATH = path.join(__dirname, 'arena_db.json');
 
+// Load .env.local and .env without external dependencies
+['.env.local', '.env'].forEach((fname) => {
+  const fpath = path.join(ROOT_DIR, fname);
+  if (fs.existsSync(fpath)) {
+    fs.readFileSync(fpath, 'utf8').split(/\r?\n/).forEach((line) => {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (m && !process.env[m[1]]) {
+        process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+      }
+    });
+  }
+});
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -604,10 +617,13 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (urlPath === '/api/public-config') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*'
+    });
     res.end(JSON.stringify({
-      supabaseUrl: process.env.SUPABASE_URL || '',
-      supabaseAnonKey: process.env.SUPABASE_ANON_KEY || ''
+      supabaseUrl: process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '',
+      supabaseAnonKey: process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || ''
     }));
     return;
   }

@@ -49,16 +49,20 @@ window.RobotSquad.Social = (() => {
     let key = localStorage.getItem('rs_sb_anon') || '';
 
     if (!url || !key) {
-      try {
-        const res = await fetch('/api/public-config');
-        if (res.ok) {
-          const cfg = await res.json();
-          if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
-            url = cfg.supabaseUrl;
-            key = cfg.supabaseAnonKey;
+      const endpoints = ['/api/public-config', 'https://robot-squad.onrender.com/api/public-config'];
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep);
+          if (res.ok) {
+            const cfg = await res.json();
+            if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
+              url = cfg.supabaseUrl;
+              key = cfg.supabaseAnonKey;
+              break;
+            }
           }
-        }
-      } catch { /* static host without /api/public-config */ }
+        } catch { /* try next endpoint */ }
+      }
     }
 
     const cfgBox = document.getElementById('social-cfg-box');
@@ -78,24 +82,34 @@ window.RobotSquad.Social = (() => {
   }
 
   async function onSignedIn() {
-    document.getElementById('social-auth-gate').classList.add('hidden');
-    document.getElementById('social-authed-body').classList.remove('hidden');
-
-    let { data: prof } = await sb.from('profiles').select('*').eq('id', user.id).single();
+    let { data: prof, error: selErr } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    if (selErr) {
+      setAuthMsg(`Database error: ${selErr.message}`);
+      return;
+    }
     if (!prof) {
       const uname = (user.user_metadata && user.user_metadata.username) || `Pilot_${user.id.slice(0, 6)}`;
-      const { data: inserted } = await sb.from('profiles').insert({
+      const { data: inserted, error: insErr } = await sb.from('profiles').insert({
         id: user.id,
         username: uname,
         status: 'online',
         last_seen: new Date().toISOString()
       }).select().single();
+      if (insErr) {
+        const friendly = insErr.code === '23505' ? 'Username already taken. Please sign in or choose another username.' : insErr.message;
+        setAuthMsg(friendly);
+        return;
+      }
       prof = inserted;
     } else {
-      await sb.from('profiles').update({ status: 'online', last_seen: new Date().toISOString() }).eq('id', user.id);
+      const { error: updErr } = await sb.from('profiles').update({ status: 'online', last_seen: new Date().toISOString() }).eq('id', user.id);
+      if (updErr) setAuthMsg(updErr.message);
       prof.status = 'online';
     }
     myProfile = prof;
+
+    document.getElementById('social-auth-gate').classList.add('hidden');
+    document.getElementById('social-authed-body').classList.remove('hidden');
 
     // Mark offline messages as delivered upon login
     await sb.from('private_messages')
@@ -583,9 +597,18 @@ window.RobotSquad.Social = (() => {
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
     const username = document.getElementById('auth-username').value.trim();
-    if (!email || !password || username.length < 3) return setAuthMsg('Enter valid email, 6+ char password, and 3+ char username.');
+    if (!email || password.length < 6 || username.length < 3) {
+      return setAuthMsg('Enter a valid email, 6+ char password, and 3+ char username.');
+    }
+    // Check username availability first
+    const { data: existing } = await sb.from('profiles').select('id').ilike('username', username).maybeSingle();
+    if (existing) return setAuthMsg('Username is already taken.');
+
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { username } } });
     if (error) return setAuthMsg(error.message);
+    if (data.user && !data.session) {
+      return setAuthMsg('Account created! Please check your email to confirm before signing in.', true);
+    }
     if (data.user) {
       user = data.user;
       setAuthMsg('Account created!', true);
@@ -597,10 +620,12 @@ window.RobotSquad.Social = (() => {
     if (!sb) return setAuthMsg('Configure Supabase URL & Anon Key first.');
     const email = document.getElementById('auth-email').value.trim();
     const password = document.getElementById('auth-password').value;
+    if (!email || !password) return setAuthMsg('Enter your email and password.');
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) return setAuthMsg(error.message);
     if (data.user) {
       user = data.user;
+      setAuthMsg('');
       await onSignedIn();
     }
   });
