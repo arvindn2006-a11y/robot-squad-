@@ -700,6 +700,12 @@ server.on('upgrade', (req, socket) => {
       } else if (msg.type === 'start_match') {
         const room = rooms.get(client.roomCode);
         if (room) startMatch(room);
+      } else if (msg.type === 'chat') {
+        const room = rooms.get(client.roomCode);
+        const text = String(msg.text || '').trim().slice(0, 120);
+        if (room && text) {
+          broadcastRoom(room, { type: 'chat', username: client.username, text });
+        }
       } else if (msg.type === 'input') {
         const room = rooms.get(client.roomCode);
         if (!room || room.status !== 'playing') return;

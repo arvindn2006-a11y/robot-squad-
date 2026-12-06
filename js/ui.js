@@ -724,6 +724,13 @@ window.RobotSquad.UI = (() => {
     Audio.click();
     Multiplayer.startMatch();
   });
+  document.getElementById('btn-mp-chat').addEventListener('click', () => {
+    const inp = document.getElementById('mp-chat-input');
+    if (inp && inp.value.trim()) {
+      Multiplayer.sendChat(inp.value.trim());
+      inp.value = '';
+    }
+  });
   Multiplayer.setOnMatchEnd((msg, me) => {
     hud.classList.add('hidden');
     screens.result.classList.remove('hidden');

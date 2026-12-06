@@ -88,6 +88,14 @@ window.RobotSquad.Multiplayer = (() => {
       } else if (msg.type === 'room_update') {
         const list = msg.players.map((p) => `<div>[${p.team}] <strong>${p.username}</strong> (${p.botId}) ${p.connected ? '' : '<em>(Disconnected)</em>'}</div>`).join('');
         document.getElementById('mp-room-players').innerHTML = list;
+      } else if (msg.type === 'chat') {
+        const log = document.getElementById('mp-chat-log');
+        if (log) {
+          const line = document.createElement('div');
+          line.innerHTML = `<strong style="color:#00f0ff">${msg.username}:</strong> ${msg.text.replace(/</g, '&lt;')}`;
+          log.appendChild(line);
+          log.scrollTop = log.scrollHeight;
+        }
       } else if (msg.type === 'match_start' || msg.type === 'reconnected') {
         activeMap = msg.map;
         activeMode = msg.mode;
@@ -326,6 +334,7 @@ window.RobotSquad.Multiplayer = (() => {
     joinRoom: (code) => sendSafe({ type: 'join_room', code }),
     matchmake: (mode, mapId) => sendSafe({ type: 'matchmake', mode, mapId }),
     startMatch: () => sendSafe({ type: 'start_match' }),
+    sendChat: (text) => sendSafe({ type: 'chat', text }),
     leaveMatch: () => { inMatch = false; stopRenderLoop(); },
     isInMatch: () => inMatch,
     setTouchMove: (active, dx, dy) => { touch.active = active; touch.dx = dx; touch.dy = dy; },
