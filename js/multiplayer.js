@@ -23,6 +23,84 @@ window.RobotSquad.Multiplayer = (() => {
   let specialQueued = false;
   let onMatchEndCb = null;
 
+  // WebRTC Voice Chat state
+  let localStream = null;
+  let micEnabled = false;
+  const peers = new Map(); // peerId -> RTCPeerConnection
+  const remoteAudios = new Map(); // peerId -> HTMLAudioElement
+  const roomPeers = []; // list of other player IDs in room
+  const RTC_CFG = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
+
+  function updateVoiceButtons() {
+    const label = micEnabled ? 'MIC ON' : 'MIC OFF';
+    ['btn-mp-voice', 'btn-hud-voice'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = label;
+        el.classList.toggle('active', micEnabled);
+      }
+    });
+  }
+
+  function createPeer(peerId, initiator) {
+    if (peers.has(peerId)) return peers.get(peerId);
+    const pc = new RTCPeerConnection(RTC_CFG);
+    peers.set(peerId, pc);
+    if (localStream) {
+      localStream.getTracks().forEach((tr) => pc.addTrack(tr, localStream));
+    }
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'rtc_ice', toId: peerId, candidate: ev.candidate }));
+      }
+    };
+    pc.ontrack = (ev) => {
+      let audio = remoteAudios.get(peerId);
+      if (!audio) {
+        audio = document.createElement('audio');
+        audio.autoplay = true;
+        audio.playsInline = true;
+        document.body.appendChild(audio);
+        remoteAudios.set(peerId, audio);
+      }
+      audio.srcObject = ev.streams[0];
+      audio.play().catch(() => {});
+    };
+    if (initiator) {
+      pc.createOffer().then((offer) => pc.setLocalDescription(offer)).then(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'rtc_offer', toId: peerId, sdp: pc.localDescription }));
+        }
+      }).catch(() => {});
+    }
+    return pc;
+  }
+
+  async function toggleVoice() {
+    if (!micEnabled) {
+      try {
+        if (!localStream) {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        }
+        localStream.getAudioTracks().forEach((t) => { t.enabled = true; });
+        micEnabled = true;
+        updateVoiceButtons();
+        roomPeers.forEach((pid) => {
+          const pc = createPeer(pid, true);
+          if (pc.getSenders().length === 0 && localStream) {
+            localStream.getTracks().forEach((tr) => pc.addTrack(tr, localStream));
+          }
+        });
+      } catch {
+        showErr('Microphone permission denied or unavailable.');
+      }
+    } else {
+      micEnabled = false;
+      if (localStream) localStream.getAudioTracks().forEach((t) => { t.enabled = false; });
+      updateVoiceButtons();
+    }
+  }
+
   const DEFAULT_REMOTE_WS = 'wss://robot-squad.onrender.com';
 
   function wsUrl() {
@@ -86,8 +164,26 @@ window.RobotSquad.Multiplayer = (() => {
         document.getElementById('mp-room-box').classList.remove('hidden');
         document.getElementById('mp-active-code').textContent = msg.code;
       } else if (msg.type === 'room_update') {
+        roomPeers.length = 0;
+        msg.players.forEach((p) => { if (p.id !== playerId) roomPeers.push(p.id); });
         const list = msg.players.map((p) => `<div>[${p.team}] <strong>${p.username}</strong> (${p.botId}) ${p.connected ? '' : '<em>(Disconnected)</em>'}</div>`).join('');
         document.getElementById('mp-room-players').innerHTML = list;
+      } else if (msg.type === 'rtc_offer') {
+        const pc = createPeer(msg.fromId, false);
+        pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
+          .then(() => pc.createAnswer())
+          .then((ans) => pc.setLocalDescription(ans))
+          .then(() => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'rtc_answer', toId: msg.fromId, sdp: pc.localDescription }));
+            }
+          }).catch(() => {});
+      } else if (msg.type === 'rtc_answer') {
+        const pc = peers.get(msg.fromId);
+        if (pc) pc.setRemoteDescription(new RTCSessionDescription(msg.sdp)).catch(() => {});
+      } else if (msg.type === 'rtc_ice') {
+        const pc = peers.get(msg.fromId);
+        if (pc && msg.candidate) pc.addIceCandidate(new RTCIceCandidate(msg.candidate)).catch(() => {});
       } else if (msg.type === 'chat') {
         const log = document.getElementById('mp-chat-log');
         if (log) {
@@ -335,6 +431,7 @@ window.RobotSquad.Multiplayer = (() => {
     matchmake: (mode, mapId) => sendSafe({ type: 'matchmake', mode, mapId }),
     startMatch: () => sendSafe({ type: 'start_match' }),
     sendChat: (text) => sendSafe({ type: 'chat', text }),
+    toggleVoice,
     leaveMatch: () => { inMatch = false; stopRenderLoop(); },
     isInMatch: () => inMatch,
     setTouchMove: (active, dx, dy) => { touch.active = active; touch.dx = dx; touch.dy = dy; },

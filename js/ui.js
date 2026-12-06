@@ -731,6 +731,8 @@ window.RobotSquad.UI = (() => {
       inp.value = '';
     }
   });
+  document.getElementById('btn-mp-voice').addEventListener('click', () => Multiplayer.toggleVoice());
+  document.getElementById('btn-hud-voice').addEventListener('click', () => Multiplayer.toggleVoice());
   Multiplayer.setOnMatchEnd((msg, me) => {
     hud.classList.add('hidden');
     screens.result.classList.remove('hidden');

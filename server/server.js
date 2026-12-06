@@ -706,6 +706,20 @@ server.on('upgrade', (req, socket) => {
         if (room && text) {
           broadcastRoom(room, { type: 'chat', username: client.username, text });
         }
+      } else if (msg.type === 'rtc_offer' || msg.type === 'rtc_answer' || msg.type === 'rtc_ice') {
+        const room = rooms.get(client.roomCode);
+        if (!room) return;
+        room.players.forEach((p) => {
+          if (p.id !== client.id && p.connected && p.socket && (!msg.toId || p.id === msg.toId)) {
+            sendWs(p.socket, {
+              type: msg.type,
+              fromId: client.id,
+              username: client.username,
+              sdp: msg.sdp,
+              candidate: msg.candidate
+            });
+          }
+        });
       } else if (msg.type === 'input') {
         const room = rooms.get(client.roomCode);
         if (!room || room.status !== 'playing') return;

@@ -646,6 +646,7 @@
             <span class="res-item" title="Enemies Defeated"><i class="dot dot-red"></i><span id="hud-kills">0</span></span>
           </div>
           <div class="hud-actions">
+            <button class="icon-btn" id="btn-hud-voice" title="Toggle Voice Chat Mic">MIC OFF</button>
             <button class="icon-btn" id="btn-rally" title="Rally Squad (R)">RALLY</button>
             <button class="icon-btn" id="btn-touch-toggle" title="Toggle Touch Controls">TOUCH</button>
             <button class="icon-btn" id="btn-mute" title="Toggle Sound">SFX</button>
@@ -806,9 +807,12 @@
               <button class="btn btn-secondary" id="btn-mp-join">JOIN CODE</button>
             </div>
             <div id="mp-room-box" class="mp-room-box hidden">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                 <strong>ROOM: <span id="mp-active-code" class="neon-cyan"></span></strong>
-                <button class="btn btn-primary" id="btn-mp-start">START MATCH</button>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-secondary" id="btn-mp-voice" style="padding:8px 12px;font-size:12px;">MIC OFF</button>
+                  <button class="btn btn-primary" id="btn-mp-start">START MATCH</button>
+                </div>
               </div>
               <div id="mp-room-players" style="margin-top:8px;font-size:13px;"></div>
               <div id="mp-chat-log" class="mp-list" style="margin-top:8px;max-height:80px;"></div>
