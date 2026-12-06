@@ -859,6 +859,8 @@ window.RobotSquad.UI = (() => {
   });
 
   document.getElementById('btn-rally').addEventListener('click', () => Engine.rallySquad());
+  document.getElementById('btn-form').addEventListener('click', () => Engine.cycleFormation());
+  document.getElementById('btn-guard').addEventListener('click', () => Engine.toggleGuardCore());
   document.getElementById('btn-mute').addEventListener('click', (e) => {
     const m = Audio.toggleMute();
     e.target.textContent = m ? 'MUTED' : 'SFX';
@@ -961,6 +963,14 @@ window.RobotSquad.UI = (() => {
     e.preventDefault();
     Engine.triggerActiveSpecial();
     Multiplayer.triggerSpecial();
+  });
+  document.getElementById('touch-btn-ult').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    Engine.triggerUltimate();
+  });
+  document.getElementById('touch-btn-combo').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    Engine.triggerTeamCombo();
   });
   document.getElementById('touch-btn-dash').addEventListener('touchstart', (e) => {
     e.preventDefault();

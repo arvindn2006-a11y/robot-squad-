@@ -6462,6 +6462,18 @@ window.RobotSquad.Engine = (() => {
     getState: () => state,
     getCurrentLevelId: () => currentLevel ? currentLevel.id : 1,
     triggerActiveSpecial: () => triggerSpecial(squad[activeIdx]),
+    triggerUltimate,
+    triggerTeamCombo,
+    cycleFormation: () => {
+      const modes = ['circle', 'line', 'wedge'];
+      formationMode = modes[(modes.indexOf(formationMode) + 1) % modes.length];
+      showBanner(`FORMATION: ${formationMode.toUpperCase()}`, 1400);
+    },
+    toggleGuardCore: () => {
+      if (!core) return;
+      guardCoreMode = !guardCoreMode;
+      showBanner(guardCoreMode ? 'SQUAD ORDER: GUARD ENERGY CORE' : 'SQUAD ORDER: FOLLOW COMMANDER', 1800);
+    },
     dashActive: () => dashUnit(squad[activeIdx]),
     cycleUnit,
     rallySquad,
