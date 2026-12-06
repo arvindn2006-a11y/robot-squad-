@@ -240,6 +240,62 @@ window.RobotSquad.ENEMY_TYPES = {
     coins: 22,
     mats: 1
   },
+  interceptor: {
+    id: 'interceptor',
+    name: 'Interceptor Bot',
+    hp: 65,
+    speed: 235,
+    radius: 14,
+    damage: 11,
+    fireRate: 0.78,
+    range: 240,
+    color: '#ff5e3a',
+    ai: 'interceptor',
+    coins: 12,
+    mats: 1
+  },
+  flanker: {
+    id: 'flanker',
+    name: 'Viper Flanker',
+    hp: 88,
+    speed: 175,
+    radius: 16,
+    damage: 12,
+    fireRate: 1.05,
+    range: 360,
+    color: '#f43f8e',
+    ai: 'flanker',
+    coins: 15,
+    mats: 1
+  },
+  suppressor: {
+    id: 'suppressor',
+    name: 'Bastion Suppressor',
+    hp: 165,
+    speed: 118,
+    radius: 20,
+    damage: 15,
+    fireRate: 1.25,
+    range: 380,
+    color: '#e11d48',
+    ai: 'heavy',
+    coins: 24,
+    mats: 2
+  },
+  commandUnit: {
+    id: 'commandUnit',
+    name: 'COMMAND UNIT MK-II',
+    hp: 820,
+    speed: 125,
+    radius: 32,
+    damage: 20,
+    fireRate: 0.95,
+    range: 470,
+    color: '#ff2a55',
+    ai: 'commandBoss',
+    coins: 120,
+    mats: 5
+  },
   goliathBoss: {
     id: 'goliathBoss',
     name: 'GOLIATH MK-I',
@@ -289,20 +345,21 @@ window.RobotSquad.LEVELS = [
   },
   {
     id: 2,
-    name: 'Outer Perimeter',
-    subtitle: 'Defeat enemy waves',
-    desc: 'Hold the neon perimeter against 3 escalating waves of rogue scouts and plasma troopers.',
+    name: 'Enemy Assault',
+    subtitle: 'Survive 4 waves & destroy Command Unit',
+    desc: 'Survive 4 progressive enemy waves in the industrial sector, breach destructible barriers, dodge moving lasers, and destroy the Enemy Command Unit.',
     type: 'waves',
-    theme: { bg: '#081426', grid: 'rgba(56,189,248,0.09)', wall: '#1e3a5f', wallGlow: '#38bdf8' },
-    width: 1700,
-    height: 1200,
+    theme: { bg: '#0c101d', grid: 'rgba(245,158,11,0.09)', wall: '#262d3d', wallGlow: '#f59e0b' },
+    width: 1900,
+    height: 1280,
     waves: [
-      { scouts: 5, troopers: 2 },
-      { scouts: 5, troopers: 4, drones: 2 },
-      { scouts: 6, troopers: 5, heavyMech: 1 }
+      { interceptor: 4, flanker: 2, troopers: 2 },
+      { interceptor: 4, flanker: 4, suppressor: 1, troopers: 2 },
+      { interceptor: 5, flanker: 4, suppressor: 2, sniperDrone: 2 },
+      { interceptor: 3, flanker: 3, suppressor: 1, commandUnit: 1 }
     ],
-    rewardCoins: 95,
-    rewardMats: 3
+    rewardCoins: 125,
+    rewardMats: 4
   },
   {
     id: 3,

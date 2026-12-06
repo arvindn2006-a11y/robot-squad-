@@ -25,7 +25,8 @@ window.RobotSquad.Engine = (() => {
   let particles = [];
   let floatTexts = [];
   let obstacles = [];
-  let structures = []; // cages, spawners, hq
+  let structures = []; // cages, spawners, hq, barriers
+  let movingLasers = [];
   let core = null;
 
   // Level state
@@ -128,7 +129,7 @@ window.RobotSquad.Engine = (() => {
       hitFlash: 0,
       stunTimer: 0,
       isEnemy: true,
-      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2',
+      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss',
       phase: 1
     };
     enemies.push(enemy);
@@ -152,6 +153,7 @@ window.RobotSquad.Engine = (() => {
     particles = [];
     floatTexts = [];
     structures = [];
+    movingLasers = [];
     core = null;
     bossRef = null;
 
@@ -180,6 +182,40 @@ window.RobotSquad.Engine = (() => {
     if (currentLevel.type === 'eliminate' || currentLevel.type === 'waves') {
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
       totalEnemiesTarget = currentLevel.waves.reduce((acc, w) => acc + LevelBuilder.expandWaveList(w).length, 0);
+      if (currentLevel.id === 2) {
+        // Destructible enemy barriers between combat zones
+        [
+          { x: worldW * 0.36, y: worldH * 0.36, w: 40, h: 90 },
+          { x: worldW * 0.36, y: worldH * 0.64, w: 40, h: 90 },
+          { x: worldW * 0.62, y: worldH * 0.38, w: 40, h: 95 },
+          { x: worldW * 0.62, y: worldH * 0.62, w: 40, h: 95 }
+        ].forEach((b) => {
+          structures.push({
+            kind: 'barrier',
+            x: b.x,
+            y: b.y,
+            w: b.w,
+            h: b.h,
+            radius: 34,
+            hp: 150,
+            maxHp: 150
+          });
+        });
+
+        // Moving laser obstacles in central & eastern combat zones
+        movingLasers = [
+          { baseX: worldW * 0.48, baseY: worldH * 0.5, axis: 'x', amp: 110, speed: 1.5, len: 150, dir: 'v', x1: 0, y1: 0, x2: 0, y2: 0 },
+          { baseX: worldW * 0.72, baseY: worldH * 0.32, axis: 'y', amp: 95, speed: 1.9, len: 160, dir: 'h', x1: 0, y1: 0, x2: 0, y2: 0 },
+          { baseX: worldW * 0.72, baseY: worldH * 0.68, axis: 'y', amp: 95, speed: 1.9, len: 160, dir: 'h', x1: 0, y1: 0, x2: 0, y2: 0 }
+        ];
+
+        // Tactical health & energy pickups across combat zones
+        pickups.push(
+          { x: worldW * 0.30, y: worldH * 0.50, type: 'energy', value: 35, color: '#00f0ff', life: 999 },
+          { x: worldW * 0.52, y: worldH * 0.50, type: 'hp', value: 45, color: '#00ff9d', life: 999 },
+          { x: worldW * 0.76, y: worldH * 0.50, type: 'energy', value: 40, color: '#00f0ff', life: 999 }
+        );
+      }
     } else if (currentLevel.type === 'defend') {
       core = { x: worldW * 0.5, y: worldH * 0.5, radius: 34, hp: currentLevel.coreHp, maxHp: currentLevel.coreHp };
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
@@ -615,6 +651,41 @@ window.RobotSquad.Engine = (() => {
       u.x = Math.max(u.radius + 10, Math.min(worldW - u.radius - 10, u.x));
       u.y = Math.max(u.radius + 10, Math.min(worldH - u.radius - 10, u.y));
       obstacles.forEach((o) => circleRectResolve(u, o));
+      structures.forEach((st) => {
+        if (st.kind === 'barrier') {
+          circleRectResolve(u, { x: st.x - st.w / 2, y: st.y - st.h / 2, w: st.w, h: st.h });
+        }
+      });
+      if (u.laserCd > 0) u.laserCd -= dt;
+    });
+
+    // Moving laser obstacles update & collision
+    movingLasers.forEach((l) => {
+      const off = Math.sin(elapsed * l.speed) * l.amp;
+      const cx = l.axis === 'x' ? l.baseX + off : l.baseX;
+      const cy = l.axis === 'y' ? l.baseY + off : l.baseY;
+      if (l.dir === 'v') {
+        l.x1 = cx; l.y1 = cy - l.len / 2;
+        l.x2 = cx; l.y2 = cy + l.len / 2;
+      } else {
+        l.x1 = cx - l.len / 2; l.y1 = cy;
+        l.x2 = cx + l.len / 2; l.y2 = cy;
+      }
+
+      squad.forEach((u) => {
+        if (u.dead || (u.laserCd && u.laserCd > 0)) return;
+        const dx = l.x2 - l.x1;
+        const dy = l.y2 - l.y1;
+        const lenSq = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((u.x - l.x1) * dx + (u.y - l.y1) * dy) / lenSq));
+        const px = l.x1 + t * dx;
+        const py = l.y1 + t * dy;
+        if (Math.hypot(u.x - px, u.y - py) < u.radius + 6) {
+          u.laserCd = 0.55;
+          damageSquadUnit(u, 14);
+          explode(u.x, u.y, '#ff2a55', 8, 120);
+        }
+      });
     });
 
     // Camera smooth follow
@@ -725,6 +796,71 @@ window.RobotSquad.Engine = (() => {
             vx: Math.cos(angle) * 440, vy: Math.sin(angle) * 440,
             damage: e.damage, radius: 5, color: '#ff2a55', rangeLeft: 480, isEnemy: true
           });
+        }
+      } else if (e.ai === 'interceptor') {
+        // Fast flanking dasher that closes in and fires quick bolts
+        const strafe = Math.sin(elapsed * 4 + i) * 0.65;
+        e.vx = Math.cos(angle + strafe) * e.speed;
+        e.vy = Math.sin(angle + strafe) * e.speed;
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          projectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(angle) * 480, vy: Math.sin(angle) * 480,
+            damage: e.damage, radius: 4.5, color: '#ff5e3a', rangeLeft: 340, isEnemy: true
+          });
+        }
+      } else if (e.ai === 'flanker') {
+        // Agile lateral strafer firing 2-round angled bursts
+        const sideDir = (i % 2 === 0 ? 1 : -1);
+        if (bestD > e.range * 0.75) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + sideDir * Math.PI * 0.48) * e.speed;
+          e.vy = Math.sin(angle + sideDir * Math.PI * 0.48) * e.speed;
+        }
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          [-0.1, 0.1].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 430, vy: Math.sin(a) * 430,
+              damage: e.damage, radius: 4.5, color: '#f43f8e', rangeLeft: 440, isEnemy: true
+            });
+          });
+        }
+      } else if (e.ai === 'commandBoss') {
+        // Level 2 Mini-Boss: agile strafe + 3-bolt aimed burst + radial pulse
+        if (bestD > 230) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * 0.85;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * 0.85;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          [-0.18, 0, 0.18].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 450, vy: Math.sin(a) * 450,
+              damage: e.damage, radius: 6, color: '#ff2a55', rangeLeft: 560, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 4.2;
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2 + elapsed;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 340, vy: Math.sin(a) * 340,
+              damage: e.damage * 0.85, radius: 5.5, color: '#f59e0b', rangeLeft: 480, isEnemy: true
+            });
+          }
         }
       } else if (e.ai === 'boss1' || e.ai === 'boss2') {
         if (bestD > 240) {
@@ -954,9 +1090,16 @@ window.RobotSquad.Engine = (() => {
     if ((currentLevel.type === 'eliminate' || currentLevel.type === 'waves' || currentLevel.type === 'defend') &&
         spawnQueue.length === 0 && enemies.length === 0) {
       if (waveIndex + 1 < currentLevel.waves.length) {
+        const clearedNum = waveIndex + 1;
         waveIndex++;
         spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[waveIndex]);
-        showBanner(`WAVE ${waveIndex + 1} INCOMING!`, 2000);
+        showBanner(`WAVE ${clearedNum} CLEARED! WAVE ${waveIndex + 1} INCOMING!`, 2400);
+        if (currentLevel.id === 2) {
+          pickups.push(
+            { x: worldW * 0.45, y: worldH * 0.48, type: 'hp', value: 40, color: '#00ff9d', life: 25 },
+            { x: worldW * 0.55, y: worldH * 0.52, type: 'energy', value: 35, color: '#00f0ff', life: 25 }
+          );
+        }
       }
     }
 
@@ -1155,6 +1298,7 @@ window.RobotSquad.Engine = (() => {
     });
 
     if (core) Entities.drawCore(ctx, core);
+    movingLasers.forEach((l) => Entities.drawMovingLaser(ctx, l));
     structures.forEach((s) => Entities.drawStructure(ctx, s));
     pickups.forEach((p) => Entities.drawPickup(ctx, p));
 

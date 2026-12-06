@@ -213,6 +213,30 @@ window.RobotSquad.Entities = (() => {
       ctx.beginPath();
       ctx.arc(0, 0, s.radius * 0.52, 0, Math.PI * 2);
       ctx.fill();
+    } else if (s.kind === 'barrier') {
+      // Destructible industrial enemy barrier
+      const hw = (s.w || 68) / 2;
+      const hh = (s.h || 32) / 2;
+      ctx.fillStyle = '#26131c';
+      ctx.strokeStyle = '#ff2a55';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, hw * 2, hh * 2, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hazard diagonal stripes
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+      ctx.lineWidth = 3;
+      for (let bx = -hw + 10; bx < hw - 6; bx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(bx, -hh + 4);
+        ctx.lineTo(bx + 8, hh - 4);
+        ctx.stroke();
+      }
+      ctx.restore();
+      drawBar(ctx, s.x, s.y - hh - 12, 52, 5, s.hp / s.maxHp, '#f59e0b');
+      return;
     } else if (s.kind === 'hq') {
       ctx.fillStyle = '#2b0917';
       ctx.strokeStyle = '#ff2a55';
@@ -265,10 +289,48 @@ window.RobotSquad.Entities = (() => {
     ctx.restore();
   }
 
+  function drawMovingLaser(ctx, laser) {
+    ctx.save();
+    // Laser beam glow
+    ctx.strokeStyle = 'rgba(255, 42, 85, 0.35)';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.moveTo(laser.x1, laser.y1);
+    ctx.lineTo(laser.x2, laser.y2);
+    ctx.stroke();
+
+    // Core beam
+    ctx.strokeStyle = '#ff2a55';
+    ctx.shadowColor = '#ff2a55';
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(laser.x1, laser.y1);
+    ctx.lineTo(laser.x2, laser.y2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Emitter nodes
+    [
+      { x: laser.x1, y: laser.y1 },
+      { x: laser.x2, y: laser.y2 }
+    ].forEach((pt) => {
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
   return {
     drawRobotSprite,
     drawCore,
     drawStructure,
-    drawPickup
+    drawPickup,
+    drawMovingLaser
   };
 })();

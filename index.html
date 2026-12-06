@@ -7,15 +7,16 @@
   <title>ROBOT SQUAD | ZERO MERCY</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@400;600;700;800&display=swap"
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Orbitron:wght@600;800;900&family=Rajdhani:wght@500;700&display=swap"
     rel="stylesheet" />
   <style>
     :root {
-      --bg-black: #000000;
-      --crimson: #e50914;
-      --crimson-glow: rgba(229, 9, 20, 0.34);
+      --bg-dark: #030305;
+      --crimson: #ff0f23;
+      --crimson-deep: #9e000e;
+      --cyan-accent: #00f0ff;
       --text-white: #ffffff;
-      --text-muted: #a3a3a3;
     }
 
     * {
@@ -29,76 +30,192 @@
     body {
       width: 100%;
       height: 100%;
-      background-color: var(--bg-black);
+      background-color: var(--bg-dark);
       color: var(--text-white);
-      font-family: 'Montserrat', sans-serif;
+      font-family: 'Rajdhani', sans-serif;
       overflow: hidden;
     }
 
-    /* Cinematic Film Grain */
-    .film-grain {
+    /* Animated 3D Cyber Grid Floor */
+    .cyber-grid {
       position: fixed;
-      inset: 0;
+      inset: -50%;
+      background-image:
+        linear-gradient(to right, rgba(255, 15, 35, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 15, 35, 0.14) 1px, transparent 1px);
+      background-size: 55px 55px;
+      transform: perspective(500px) rotateX(62deg) translateY(0);
+      animation: gridMove 4s linear infinite;
+      opacity: 0;
+      transition: opacity 1s ease;
       pointer-events: none;
-      z-index: 90;
-      opacity: 0.035;
-      background-image: radial-gradient(rgba(255, 255, 255, 0.3) 1px, transparent 0);
-      background-size: 3px 3px;
+      z-index: 1;
     }
 
-    /* Top Right Controls */
+    .cyber-grid.active {
+      opacity: 0.65;
+    }
+
+    @keyframes gridMove {
+      0% {
+        transform: perspective(500px) rotateX(62deg) translateY(0);
+      }
+
+      100% {
+        transform: perspective(500px) rotateX(62deg) translateY(55px);
+      }
+    }
+
+    /* Laser Scanner Line */
+    .laser-scan {
+      position: fixed;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, var(--crimson), #fff, var(--crimson), transparent);
+      box-shadow: 0 0 25px var(--crimson), 0 0 50px var(--crimson);
+      top: -10%;
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .laser-scan.sweep {
+      animation: laserSweep 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes laserSweep {
+      0% {
+        top: 0%;
+        opacity: 1;
+      }
+
+      85% {
+        opacity: 1;
+      }
+
+      100% {
+        top: 105%;
+        opacity: 0;
+      }
+    }
+
+    /* Screen Impact Shake */
+    .impact-shake {
+      animation: screenShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes screenShake {
+
+      0%,
+      100% {
+        transform: translate(0, 0);
+      }
+
+      15% {
+        transform: translate(-8px, 6px);
+      }
+
+      30% {
+        transform: translate(8px, -6px);
+      }
+
+      45% {
+        transform: translate(-6px, -4px);
+      }
+
+      60% {
+        transform: translate(6px, 4px);
+      }
+
+      75% {
+        transform: translate(-3px, 2px);
+      }
+    }
+
+    /* Corner Tactical HUD Brackets */
+    .hud-frame {
+      position: fixed;
+      inset: 18px;
+      border: 1px solid rgba(255, 15, 35, 0.18);
+      pointer-events: none;
+      z-index: 55;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+    }
+
+    .hud-frame.active {
+      opacity: 1;
+    }
+
+    .hud-frame::before,
+    .hud-frame::after {
+      content: '';
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      border-color: var(--crimson);
+      border-style: solid;
+    }
+
+    .hud-frame::before {
+      top: -2px;
+      left: -2px;
+      border-width: 3px 0 0 3px;
+    }
+
+    .hud-frame::after {
+      bottom: -2px;
+      right: -2px;
+      border-width: 0 3px 3px 0;
+    }
+
+    /* Top Controls */
     .top-controls {
       position: fixed;
-      top: 28px;
-      right: 32px;
+      top: 30px;
+      right: 34px;
       z-index: 100;
       display: flex;
-      align-items: center;
       gap: 12px;
       opacity: 0;
-      transition: opacity 0.6s ease;
+      transition: opacity 0.5s ease;
     }
 
     .top-controls.visible {
       opacity: 1;
     }
 
-    .pill-btn {
-      background: rgba(20, 20, 20, 0.78);
-      border: 1px solid rgba(255, 255, 255, 0.24);
-      color: #e5e5e5;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11px;
+    .hud-btn {
+      background: rgba(12, 12, 16, 0.85);
+      border: 1px solid rgba(255, 15, 35, 0.5);
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
       font-weight: 700;
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      padding: 10px 18px;
-      border-radius: 4px;
+      letter-spacing: 0.2em;
+      padding: 10px 16px;
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
       cursor: pointer;
-      backdrop-filter: blur(8px);
       transition: all 0.25s ease;
-      display: flex;
-      align-items: center;
-      gap: 8px;
     }
 
-    .pill-btn:hover {
-      background: rgba(229, 9, 20, 0.22);
-      border-color: var(--crimson);
-      color: #ffffff;
-      transform: translateY(-1px);
+    .hud-btn:hover {
+      background: var(--crimson);
+      box-shadow: 0 0 20px rgba(255, 15, 35, 0.7);
+      transform: translateY(-2px);
     }
 
-    /* Intro Stage */
+    /* Main Stage */
     #intro-stage {
       position: fixed;
       inset: 0;
-      background: var(--bg-black);
       display: flex;
       align-items: center;
       justify-content: center;
-      z-index: 50;
-      transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.85s;
+      z-index: 40;
+      background: radial-gradient(circle at center, rgba(35, 2, 6, 0.65) 0%, #020204 75%);
+      transition: opacity 0.8s ease, visibility 0.8s ease;
     }
 
     #intro-stage.hidden {
@@ -107,213 +224,224 @@
       pointer-events: none;
     }
 
-    /* Deep Crimson Spotlight Glow */
-    .crimson-spotlight {
+    /* Phase 1: Opener */
+    .opener-box {
       position: absolute;
-      width: min(720px, 92vw);
-      height: min(720px, 92vw);
-      border-radius: 50%;
-      background: radial-gradient(circle,
-          rgba(229, 9, 20, 0.32) 0%,
-          rgba(155, 0, 10, 0.14) 44%,
-          rgba(0, 0, 0, 0) 72%);
-      filter: blur(28px);
+      text-align: center;
       opacity: 0;
-      transform: scale(0.78);
-      transition: opacity 1.15s ease, transform 1.4s cubic-bezier(0.16, 1, 0.3, 1);
-      pointer-events: none;
+      transform: scale(0.92);
+      transition: opacity 0.6s ease, transform 1.2s ease;
     }
 
-    .crimson-spotlight.active {
+    .opener-box.show {
       opacity: 1;
       transform: scale(1);
     }
 
-    /* Phase 1: A ZERO MERCY ORIGINAL */
-    .opener-text {
-      position: absolute;
-      font-size: clamp(12px, 1.5vw, 16px);
-      font-weight: 600;
+    .opener-box.hide {
+      opacity: 0;
+      transform: scale(1.08);
+      filter: blur(8px);
+    }
+
+    .opener-sub {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(11px, 1.3vw, 14px);
       letter-spacing: 0.55em;
-      text-transform: uppercase;
-      color: rgba(255, 255, 255, 0.88);
-      text-align: center;
-      padding-left: 0.55em;
-      opacity: 0;
-      transform: scale(0.96);
-      transition: opacity 0.7s ease, transform 1.6s ease;
+      color: rgba(255, 255, 255, 0.85);
     }
 
-    .opener-text.show {
-      opacity: 1;
-      transform: scale(1.02);
-    }
-
-    .opener-text.hide {
-      opacity: 0;
-      transform: scale(1.05);
-    }
-
-    /* Phase 2 & 3: Main Brand + Emblem + Game Title Stack */
-    .hero-stack {
+    /* Center Stack */
+    .center-arena {
       position: relative;
+      z-index: 10;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: center;
       text-align: center;
       width: 100%;
-      max-width: 900px;
-      padding: 0 24px;
+      max-width: 960px;
+      padding: 0 20px;
     }
 
-    /* ZERO MERCY + Tagline Block */
-    .brand-block {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      transform: translateY(85px);
-      transition: transform 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+    /* ZERO MERCY Header */
+    .zm-header {
+      transform: translateY(90px);
+      transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .brand-block.lifted {
-      transform: translateY(0px);
+    .zm-header.elevated {
+      transform: translateY(0);
     }
 
-    .brand-title {
+    .zm-title {
       font-family: 'Bebas Neue', sans-serif;
-      font-size: clamp(54px, 9.5vw, 118px);
-      line-height: 0.92;
-      letter-spacing: 0.14em;
-      padding-left: 0.14em;
-      color: var(--text-white);
-      text-shadow: 0 10px 35px rgba(0, 0, 0, 0.9);
+      font-size: clamp(54px, 9vw, 112px);
+      line-height: 0.9;
+      letter-spacing: 0.16em;
+      padding-left: 0.16em;
+      color: #fff;
       opacity: 0;
-      filter: blur(22px);
-      transform: scale(1.16);
-      transition:
-        opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
-        filter 0.9s cubic-bezier(0.16, 1, 0.3, 1),
-        transform 0.95s cubic-bezier(0.16, 1, 0.3, 1);
+      filter: blur(24px);
+      transform: scale(1.25);
+      transition: all 0.75s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    .brand-title.snap-in {
+    .zm-title.locked {
       opacity: 1;
-      filter: blur(0px);
+      filter: blur(0);
       transform: scale(1);
+      text-shadow: 0 0 30px rgba(255, 15, 35, 0.55);
     }
 
-    .brand-tagline {
-      margin-top: 10px;
-      font-size: clamp(11px, 1.35vw, 15px);
-      font-weight: 700;
-      letter-spacing: 0.42em;
-      padding-left: 0.42em;
+    .zm-tagline {
+      margin-top: 8px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(10px, 1.2vw, 14px);
+      font-weight: 800;
+      letter-spacing: 0.44em;
+      padding-left: 0.44em;
       color: var(--crimson);
-      text-transform: uppercase;
-      text-shadow: 0 0 18px rgba(229, 9, 20, 0.65);
       opacity: 0;
-      transform: translateY(8px);
-      transition: opacity 0.7s ease 0.25s, transform 0.7s ease 0.25s;
+      transform: translateY(10px);
+      transition: all 0.6s ease 0.2s;
     }
 
-    .brand-tagline.reveal {
+    .zm-tagline.locked {
       opacity: 1;
       transform: translateY(0);
     }
 
-    /* Center Emblem: Tactical Combat Robot Squad Mech Crest */
-    .emblem-wrapper {
-      margin: 26px 0 22px;
-      width: clamp(150px, 21vw, 215px);
-      height: clamp(150px, 21vw, 215px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
+    /* Mech Reactor Emblem */
+    .mech-emblem {
+      margin: 22px 0 18px;
+      width: clamp(160px, 22vw, 220px);
+      height: clamp(160px, 22vw, 220px);
       opacity: 0;
-      filter: blur(18px);
-      transform: scale(0.86);
-      transition:
-        opacity 1s cubic-bezier(0.16, 1, 0.3, 1),
-        filter 1s cubic-bezier(0.16, 1, 0.3, 1),
-        transform 1.1s cubic-bezier(0.16, 1, 0.3, 1);
+      transform: scale(0.5) rotate(-12deg);
+      filter: drop-shadow(0 0 25px rgba(255, 15, 35, 0.65));
+      transition: all 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     }
 
-    .emblem-wrapper.reveal {
+    .mech-emblem.deployed {
       opacity: 1;
-      filter: blur(0px);
-      transform: scale(1);
+      transform: scale(1) rotate(0deg);
     }
 
-    .hud-ring-spin {
-      animation: slowSpin 22s linear infinite;
+    .spin-cw {
       transform-origin: center;
+      animation: spinCW 14s linear infinite;
     }
 
-    .visor-pulse {
-      animation: visorGlow 2.6s ease-in-out infinite;
+    .spin-ccw {
+      transform-origin: center;
+      animation: spinCCW 9s linear infinite;
     }
 
-    @keyframes slowSpin {
-      from {
-        transform: rotate(0deg);
-      }
-
+    @keyframes spinCW {
       to {
         transform: rotate(360deg);
       }
     }
 
-    @keyframes visorGlow {
+    @keyframes spinCCW {
+      to {
+        transform: rotate(-360deg);
+      }
+    }
+
+    /* ROBOT SQUAD Glitch Slam Title */
+    .game-slam-box {
+      opacity: 0;
+      transform: scale(1.35);
+      transition: all 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .game-slam-box.slammed {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .robot-title {
+      position: relative;
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(28px, 5.2vw, 58px);
+      font-weight: 900;
+      letter-spacing: 0.22em;
+      padding-left: 0.22em;
+      text-transform: uppercase;
+      color: #ffffff;
+      text-shadow:
+        -2px 0 var(--crimson),
+        2px 0 var(--cyan-accent),
+        0 0 32px rgba(255, 15, 35, 0.8);
+      animation: glitchText 2.8s infinite;
+    }
+
+    @keyframes glitchText {
 
       0%,
+      90%,
       100% {
-        filter: drop-shadow(0 0 6px rgba(229, 9, 20, 0.8));
+        text-shadow: -2px 0 var(--crimson), 2px 0 var(--cyan-accent), 0 0 28px rgba(255, 15, 35, 0.75);
+        transform: translate(0);
       }
 
-      50% {
-        filter: drop-shadow(0 0 18px rgba(255, 35, 48, 1));
+      92% {
+        text-shadow: 4px 0 var(--crimson), -4px 0 var(--cyan-accent);
+        transform: translate(-3px, 1px);
+      }
+
+      94% {
+        text-shadow: -4px 0 var(--crimson), 4px 0 var(--cyan-accent);
+        transform: translate(3px, -1px);
+      }
+
+      96% {
+        text-shadow: 2px 0 var(--crimson), -2px 0 var(--cyan-accent);
+        transform: translate(0);
       }
     }
 
-    /* Game Name Bottom Reveal */
-    .game-title-block {
+    /* Boot Progress Bar */
+    .boot-bar-wrap {
+      margin-top: 16px;
+      width: min(360px, 80vw);
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      opacity: 0;
-      transform: translateY(16px);
-      transition: opacity 0.85s ease, transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+      gap: 6px;
     }
 
-    .game-title-block.reveal {
-      opacity: 1;
-      transform: translateY(0);
+    .boot-status {
+      display: flex;
+      justify-content: space-between;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      color: #b5b5b5;
     }
 
-    .game-name {
-      font-family: 'Montserrat', sans-serif;
-      font-size: clamp(22px, 3.6vw, 40px);
-      font-weight: 800;
-      letter-spacing: 0.34em;
-      padding-left: 0.34em;
-      text-transform: uppercase;
-      color: var(--text-white);
-      text-shadow: 0 4px 24px rgba(229, 9, 20, 0.45);
+    .boot-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+      clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
     }
 
-    .game-meta {
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.36em;
-      padding-left: 0.36em;
-      color: var(--text-muted);
-      text-transform: uppercase;
+    .boot-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, var(--crimson-deep), var(--crimson), #ff6b78);
+      box-shadow: 0 0 15px var(--crimson);
+      transition: width 2.6s cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    /* Game Lobby Placeholder Screen (After Intro Ends) */
+    .boot-fill.charge {
+      width: 100%;
+    }
+
+    /* Game Lobby Screen */
     #game-lobby {
       width: 100%;
       height: 100%;
@@ -321,12 +449,12 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at center, #180305 0%, #050505 65%, #000000 100%);
+      background: radial-gradient(circle at center, #220308 0%, #050508 70%);
       text-align: center;
       padding: 24px;
       opacity: 0;
-      transform: scale(1.03);
-      transition: opacity 0.9s ease, transform 0.9s ease;
+      transform: scale(1.05);
+      transition: all 0.8s ease;
     }
 
     #game-lobby.active {
@@ -334,304 +462,296 @@
       transform: scale(1);
     }
 
-    .lobby-badge {
+    .lobby-tag {
+      font-family: 'Orbitron', sans-serif;
       font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.4em;
+      letter-spacing: 0.42em;
       color: var(--crimson);
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
-    .lobby-title {
-      font-family: 'Bebas Neue', sans-serif;
-      font-size: clamp(48px, 8vw, 96px);
-      letter-spacing: 0.14em;
-      margin-bottom: 24px;
+    .lobby-main-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(36px, 6.5vw, 76px);
+      font-weight: 900;
+      letter-spacing: 0.18em;
+      margin-bottom: 28px;
+      text-shadow: 0 0 30px rgba(255, 15, 35, 0.5);
     }
 
-    .lobby-actions {
+    .lobby-btns {
       display: flex;
       gap: 16px;
       flex-wrap: wrap;
       justify-content: center;
     }
 
-    .play-btn {
+    .deploy-btn {
       background: var(--crimson);
       color: #fff;
       border: none;
-      padding: 14px 36px;
-      font-family: 'Montserrat', sans-serif;
+      padding: 15px 38px;
+      font-family: 'Orbitron', sans-serif;
       font-size: 13px;
       font-weight: 800;
-      letter-spacing: 0.25em;
-      text-transform: uppercase;
-      border-radius: 4px;
+      letter-spacing: 0.24em;
+      clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
       cursor: pointer;
-      box-shadow: 0 0 28px rgba(229, 9, 20, 0.5);
+      box-shadow: 0 0 30px rgba(255, 15, 35, 0.65);
       transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .play-btn:hover {
-      transform: scale(1.04);
-      box-shadow: 0 0 40px rgba(229, 9, 20, 0.8);
+    .deploy-btn:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 45px rgba(255, 15, 35, 0.95);
     }
   </style>
 </head>
 
 <body>
 
-  <div class="film-grain"></div>
+  <div class="cyber-grid" id="cyberGrid"></div>
+  <div class="laser-scan" id="laserScan"></div>
+  <div class="hud-frame" id="hudFrame"></div>
 
   <!-- Top Controls -->
   <div class="top-controls" id="topControls">
-    <button class="pill-btn" id="soundToggle" title="Toggle Cinematic Audio">
-      <span id="soundIcon">🔇</span> <span id="soundLabel">SOUND OFF</span>
-    </button>
-    <button class="pill-btn" id="skipBtn">SKIP INTRO ▸▸</button>
+    <button class="hud-btn" id="soundBtn">🔇 SFX OFF</button>
+    <button class="hud-btn" id="skipBtn">SKIP BOOT ▸▸</button>
   </div>
 
-  <!-- Cinematic Intro Overlay -->
+  <!-- Cinematic Mech Intro -->
   <section id="intro-stage">
-    <div class="crimson-spotlight" id="spotlight"></div>
+    <div class="opener-box" id="openerBox">
+      <div class="opener-sub">A ZERO MERCY ORIGINAL</div>
+    </div>
 
-    <!-- Step 1: Opener -->
-    <div class="opener-text" id="openerText">A ZERO MERCY ORIGINAL</div>
-
-    <!-- Step 2 & 3: Main Brand + Robot Squad Mech Emblem + Game Title -->
-    <div class="hero-stack">
-      <div class="brand-block" id="brandBlock">
-        <h1 class="brand-title" id="brandTitle">ZERO MERCY</h1>
-        <p class="brand-tagline" id="brandTagline">NO RETREAT • NO SURRENDER</p>
+    <div class="center-arena" id="arena">
+      <div class="zm-header" id="zmHeader">
+        <h1 class="zm-title" id="zmTitle">ZERO MERCY</h1>
+        <p class="zm-tagline" id="zmTagline">NO RETREAT • NO SURRENDER</p>
       </div>
 
-      <!-- Custom Dark Crimson Tactical Combat Robot Squad SVG Emblem -->
-      <div class="emblem-wrapper" id="emblemWrapper">
+      <!-- High-Tech Mech Core & Combat Visor SVG -->
+      <div class="mech-emblem" id="mechEmblem">
         <svg viewBox="0 0 240 240" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <radialGradient id="mechCore" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#2b0508" />
-              <stop offset="72%" stop-color="#101010" />
-              <stop offset="100%" stop-color="#050505" />
-            </radialGradient>
-            <linearGradient id="armorPlate" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#2c2c2c" />
-              <stop offset="50%" stop-color="#141414" />
-              <stop offset="100%" stop-color="#080808" />
+            <linearGradient id="crimsonBeam" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#750009" />
+              <stop offset="50%" stop-color="#ff1a2e" />
+              <stop offset="100%" stop-color="#750009" />
             </linearGradient>
-            <linearGradient id="crimsonVisor" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#8a0008" />
-              <stop offset="50%" stop-color="#ff1e2b" />
-              <stop offset="100%" stop-color="#8a0008" />
-            </linearGradient>
-            <linearGradient id="steelEdge" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.65" />
-              <stop offset="50%" stop-color="#555555" stop-opacity="0.35" />
-              <stop offset="100%" stop-color="#1a1a1a" stop-opacity="0.9" />
+            <linearGradient id="darkTitan" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#2c2f38" />
+              <stop offset="100%" stop-color="#0b0c10" />
             </linearGradient>
           </defs>
 
-          <!-- Outer Tactical HUD Ring -->
-          <circle cx="120" cy="120" r="106" fill="url(#mechCore)" stroke="url(#steelEdge)" stroke-width="2" />
-          <circle cx="120" cy="120" r="95" stroke="#e50914" stroke-opacity="0.45" stroke-width="1.4"
-            stroke-dasharray="14 8 3 8" class="hud-ring-spin" />
+          <!-- Rotating Outer Cyber Rings -->
+          <circle cx="120" cy="120" r="108" stroke="#ff0f23" stroke-opacity="0.35" stroke-width="1.5"
+            stroke-dasharray="24 10 6 10" class="spin-cw" />
+          <circle cx="120" cy="120" r="96" stroke="#00f0ff" stroke-opacity="0.3" stroke-width="1"
+            stroke-dasharray="4 12" class="spin-ccw" />
 
-          <!-- Target Crosshair Ticks -->
-          <g stroke="#e50914" stroke-opacity="0.7" stroke-width="2">
-            <line x1="120" y1="8" x2="120" y2="22" />
-            <line x1="120" y1="218" x2="120" y2="232" />
-            <line x1="8" y1="120" x2="22" y2="120" />
-            <line x1="218" y1="120" x2="232" y2="120" />
-          </g>
+          <!-- Heavy Mech Exoskeleton Armor -->
+          <polygon points="120,26 168,54 182,118 154,186 120,206 86,186 58,118 72,54" fill="url(#darkTitan)"
+            stroke="#ff0f23" stroke-width="2.2" />
 
-          <!-- Flanking Wingman Drone Silhouettes (Left & Right Squad Units) -->
-          <polygon points="48,96 66,84 66,144 48,132" fill="#151515" stroke="#444444" stroke-width="1.5" />
-          <line x1="53" y1="106" x2="62" y2="109" stroke="#e50914" stroke-width="2.5" />
-          <polygon points="192,96 174,84 174,144 192,132" fill="#151515" stroke="#444444" stroke-width="1.5" />
-          <line x1="187" y1="106" x2="178" y2="109" stroke="#e50914" stroke-width="2.5" />
+          <!-- Shoulder Cannon Pods -->
+          <polygon points="44,82 68,68 68,142 44,126" fill="#14161c" stroke="#555b69" stroke-width="1.5" />
+          <circle cx="56" cy="96" r="4" fill="#ff0f23" />
+          <polygon points="196,82 172,68 172,142 196,126" fill="#14161c" stroke="#555b69" stroke-width="1.5" />
+          <circle cx="184" cy="96" r="4" fill="#ff0f23" />
 
-          <!-- Center Commander Mech Helmet -->
-          <!-- Dual Tactical Antennas -->
-          <line x1="84" y1="74" x2="78" y2="44" stroke="#888888" stroke-width="3" stroke-linecap="round" />
-          <circle cx="78" cy="43" r="2.5" fill="#e50914" />
-          <line x1="156" y1="74" x2="162" y2="44" stroke="#888888" stroke-width="3" stroke-linecap="round" />
-          <circle cx="162" cy="43" r="2.5" fill="#e50914" />
-
-          <!-- Helmet Main Armor Shell -->
-          <polygon points="120,50 158,72 164,126 144,174 120,186 96,174 76,126 82,72" fill="url(#armorPlate)"
-            stroke="url(#steelEdge)" stroke-width="2.2" />
-
-          <!-- Forehead Crest Plate -->
-          <polygon points="120,56 136,74 129,94 111,94 104,74" fill="#1c1c1c" stroke="#e50914" stroke-opacity="0.6"
+          <!-- Crest Sensor -->
+          <polygon points="120,38 138,62 120,82 102,62" fill="#1b1d24" stroke="#00f0ff" stroke-opacity="0.6"
             stroke-width="1.2" />
+          <circle cx="120" cy="61" r="4" fill="#00f0ff" />
 
-          <!-- Glowing Crimson Tactical Visor -->
-          <g class="visor-pulse">
-            <polygon points="84,104 115,112 125,112 156,104 150,122 124,126 116,126 90,122" fill="url(#crimsonVisor)" />
-            <line x1="92" y1="112" x2="148" y2="112" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1" />
-          </g>
+          <!-- Aggressive Crimson Mecha Visor -->
+          <polygon points="74,98 114,110 126,110 166,98 158,122 125,128 115,128 82,122" fill="url(#crimsonBeam)" />
+          <line x1="84" y1="108" x2="156" y2="108" stroke="#ffffff" stroke-width="1.3" stroke-opacity="0.8" />
 
-          <!-- Jaw & Respirator Vent Armor -->
-          <polygon points="94,138 120,144 146,138 139,168 120,178 101,168" fill="#0d0d0d" stroke="#3a3a3a"
+          <!-- Lower Jaw Core & Grill -->
+          <polygon points="90,140 120,148 150,140 140,178 120,192 100,178" fill="#090a0d" stroke="#3a3f4b"
             stroke-width="1.5" />
-          <line x1="108" y1="152" x2="116" y2="154" stroke="#e50914" stroke-width="2" />
-          <line x1="132" y1="152" x2="124" y2="154" stroke="#e50914" stroke-width="2" />
-          <line x1="110" y1="160" x2="130" y2="160" stroke="#555555" stroke-width="1.5" />
+          <line x1="104" y1="158" x2="136" y2="158" stroke="#ff0f23" stroke-width="2.5" />
+          <line x1="108" y1="168" x2="132" y2="168" stroke="#00f0ff" stroke-width="1.5" />
         </svg>
       </div>
 
-      <!-- Game Title -->
-      <div class="game-title-block" id="gameTitleBlock">
-        <h2 class="game-name">ROBOT SQUAD</h2>
-        <span class="game-meta">ZERO MERCY INTERACTIVE • LOADING COMPLETE</span>
+      <!-- ROBOT SQUAD Title + Telemetry Bar -->
+      <div class="game-slam-box" id="gameSlamBox">
+        <h2 class="robot-title">ROBOT SQUAD</h2>
+        <div class="boot-bar-wrap">
+          <div class="boot-status">
+            <span id="statusText">INITIALIZING MECH UNITS...</span>
+            <span id="percentText">0%</span>
+          </div>
+          <div class="boot-track">
+            <div class="boot-fill" id="bootFill"></div>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- Game Screen (Revealed after intro) -->
+  <!-- Game Lobby -->
   <main id="game-lobby">
-    <span class="lobby-badge">ZERO MERCY PRESENTS</span>
-    <h1 class="lobby-title">ROBOT SQUAD</h1>
-    <div class="lobby-actions">
-      <button class="play-btn" onclick="alert('Launching Robot Squad...')">START GAME</button>
-      <button class="pill-btn" id="replayBtn">↻ REPLAY INTRO</button>
+    <span class="lobby-tag">ZERO MERCY // UNIT 02 ONLINE</span>
+    <h1 class="lobby-main-title">ROBOT SQUAD</h1>
+    <div class="lobby-btns">
+      <button class="deploy-btn" onclick="alert('Deploying Robot Squad...')">DEPLOY SQUAD</button>
+      <button class="hud-btn" id="replayBtn">↻ REPLAY BOOT</button>
     </div>
   </main>
 
   <script>
     const introStage = document.getElementById('intro-stage');
+    const cyberGrid = document.getElementById('cyberGrid');
+    const laserScan = document.getElementById('laserScan');
+    const hudFrame = document.getElementById('hudFrame');
     const topControls = document.getElementById('topControls');
-    const openerText = document.getElementById('openerText');
-    const spotlight = document.getElementById('spotlight');
-    const brandBlock = document.getElementById('brandBlock');
-    const brandTitle = document.getElementById('brandTitle');
-    const brandTagline = document.getElementById('brandTagline');
-    const emblemWrapper = document.getElementById('emblemWrapper');
-    const gameTitleBlock = document.getElementById('gameTitleBlock');
+    const openerBox = document.getElementById('openerBox');
+    const arena = document.getElementById('arena');
+    const zmHeader = document.getElementById('zmHeader');
+    const zmTitle = document.getElementById('zmTitle');
+    const zmTagline = document.getElementById('zmTagline');
+    const mechEmblem = document.getElementById('mechEmblem');
+    const gameSlamBox = document.getElementById('gameSlamBox');
+    const bootFill = document.getElementById('bootFill');
+    const statusText = document.getElementById('statusText');
+    const percentText = document.getElementById('percentText');
     const gameLobby = document.getElementById('game-lobby');
     const skipBtn = document.getElementById('skipBtn');
     const replayBtn = document.getElementById('replayBtn');
-    const soundToggle = document.getElementById('soundToggle');
-    const soundIcon = document.getElementById('soundIcon');
-    const soundLabel = document.getElementById('soundLabel');
+    const soundBtn = document.getElementById('soundBtn');
 
     let timers = [];
-    let audioEnabled = false;
+    let counterInterval = null;
+    let sfxOn = false;
     let audioCtx = null;
 
-    // Optional Netflix-style deep cinematic "Ta-Dum" synth boom
-    function playCinematicBoom() {
-      if (!audioEnabled) return;
+    function playMechImpact(freqStart = 110, freqEnd = 32, duration = 0.7) {
+      if (!sfxOn) return;
       try {
-        if (!audioCtx) {
-          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (audioCtx.state === 'suspended') audioCtx.resume();
-
         const now = audioCtx.currentTime;
-        const osc1 = audioCtx.createOscillator();
-        const osc2 = audioCtx.createOscillator();
+        const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
-
-        osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(68, now);
-        osc1.frequency.exponentialRampToValueAtTime(34, now + 1.4);
-
-        osc2.type = 'triangle';
-        osc2.frequency.setValueAtTime(136, now);
-        osc2.frequency.exponentialRampToValueAtTime(55, now + 1.1);
-
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.45, now + 0.06);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.8);
-
-        osc1.connect(gain);
-        osc2.connect(gain);
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freqStart, now);
+        osc.frequency.exponentialRampToValueAtTime(freqEnd, now + duration);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
         gain.connect(audioCtx.destination);
-
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + 1.85);
-        osc2.stop(now + 1.85);
+        osc.start(now);
+        osc.stop(now + duration);
       } catch (e) { }
     }
 
-    soundToggle.addEventListener('click', () => {
-      audioEnabled = !audioEnabled;
-      soundIcon.textContent = audioEnabled ? '🔊' : '🔇';
-      soundLabel.textContent = audioEnabled ? 'SOUND ON' : 'SOUND OFF';
-      if (audioEnabled) playCinematicBoom();
+    soundBtn.addEventListener('click', () => {
+      sfxOn = !sfxOn;
+      soundBtn.textContent = sfxOn ? '🔊 SFX ON' : '🔇 SFX OFF';
+      if (sfxOn) playMechImpact(140, 45, 0.4);
     });
 
-    function clearAllTimers() {
+    function clearTimers() {
       timers.forEach(t => clearTimeout(t));
       timers = [];
+      if (counterInterval) clearInterval(counterInterval);
     }
 
-    function finishIntro() {
-      clearAllTimers();
+    function finishBoot() {
+      clearTimers();
       introStage.classList.add('hidden');
       topControls.classList.remove('visible');
+      hudFrame.classList.remove('active');
+      cyberGrid.classList.remove('active');
       gameLobby.classList.add('active');
     }
 
-    function runIntroSequence() {
-      clearAllTimers();
+    function startSequence() {
+      clearTimers();
 
-      // Reset states
+      // Reset
       introStage.classList.remove('hidden');
       gameLobby.classList.remove('active');
+      cyberGrid.classList.remove('active');
+      hudFrame.classList.remove('active');
+      laserScan.classList.remove('sweep');
       topControls.classList.remove('visible');
-      openerText.classList.remove('show', 'hide');
-      spotlight.classList.remove('active');
-      brandBlock.classList.remove('lifted');
-      brandTitle.classList.remove('snap-in');
-      brandTagline.classList.remove('reveal');
-      emblemWrapper.classList.remove('reveal');
-      gameTitleBlock.classList.remove('reveal');
+      openerBox.classList.remove('show', 'hide');
+      arena.classList.remove('impact-shake');
+      zmHeader.classList.remove('elevated');
+      zmTitle.classList.remove('locked');
+      zmTagline.classList.remove('locked');
+      mechEmblem.classList.remove('deployed');
+      gameSlamBox.classList.remove('slammed');
+      bootFill.classList.remove('charge');
+      percentText.textContent = '0%';
+      statusText.textContent = 'INITIALIZING MECH UNITS...';
 
-      // 0.2s: Show Skip & Sound Controls
+      // 0.2s: HUD & Controls
       timers.push(setTimeout(() => {
         topControls.classList.add('visible');
+        hudFrame.classList.add('active');
       }, 200));
 
-      // 0.6s: "A ZERO MERCY ORIGINAL" Fade In
+      // 0.5s: A ZERO MERCY ORIGINAL
       timers.push(setTimeout(() => {
-        openerText.classList.add('show');
-      }, 600));
+        openerBox.classList.add('show');
+      }, 500));
 
-      // 2.1s: Opener Fade Out
       timers.push(setTimeout(() => {
-        openerText.classList.remove('show');
-        openerText.classList.add('hide');
-      }, 2100));
+        openerBox.classList.remove('show');
+        openerBox.classList.add('hide');
+      }, 1900));
 
-      // 2.7s: Crimson Spotlight + ZERO MERCY Blur-to-Sharp Snap + Tagline
+      // 2.4s: ZERO MERCY Snap + Cyber Grid + Laser Sweep
       timers.push(setTimeout(() => {
-        spotlight.classList.add('active');
-        brandTitle.classList.add('snap-in');
-        brandTagline.classList.add('reveal');
-        playCinematicBoom();
-      }, 2700));
+        cyberGrid.classList.add('active');
+        laserScan.classList.add('sweep');
+        zmTitle.classList.add('locked');
+        zmTagline.classList.add('locked');
+        playMechImpact(95, 34, 0.85);
+      }, 2400));
 
-      // 4.4s: Brand Lifts Up + Robot Squad Mech Emblem & Game Name Reveal
+      // 3.9s: Mech Core Deploy + ROBOT SQUAD Impact Slam + Screen Shake
       timers.push(setTimeout(() => {
-        brandBlock.classList.add('lifted');
-        emblemWrapper.classList.add('reveal');
-        gameTitleBlock.classList.add('reveal');
-      }, 4400));
+        zmHeader.classList.add('elevated');
+        mechEmblem.classList.add('deployed');
+        gameSlamBox.classList.add('slammed');
+        arena.classList.add('impact-shake');
+        bootFill.classList.add('charge');
+        playMechImpact(160, 28, 0.9);
 
-      // 7.6s: Transition into Game Lobby
+        let pct = 0;
+        counterInterval = setInterval(() => {
+          pct += 4;
+          if (pct >= 100) {
+            pct = 100;
+            statusText.textContent = 'ALL SYSTEMS ONLINE';
+            clearInterval(counterInterval);
+          } else if (pct > 55) {
+            statusText.textContent = 'WEAPONS LOCKED // READY';
+          }
+          percentText.textContent = pct + '%';
+        }, 95);
+      }, 3900));
+
+      // 7.3s: Enter Game Lobby
       timers.push(setTimeout(() => {
-        finishIntro();
-      }, 7600));
+        finishBoot();
+      }, 7300));
     }
 
-    skipBtn.addEventListener('click', finishIntro);
-    replayBtn.addEventListener('click', runIntroSequence);
-
-    window.addEventListener('DOMContentLoaded', runIntroSequence);
+    skipBtn.addEventListener('click', finishBoot);
+    replayBtn.addEventListener('click', startSequence);
+    window.addEventListener('DOMContentLoaded', startSequence);
   </script>
 </body>
 
-</html
+</html>

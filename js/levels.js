@@ -35,9 +35,26 @@ window.RobotSquad.LevelBuilder = (() => {
     ];
 
     let chosen;
-    if (cfg.id === 1) chosen = layouts[0];
-    else if (cfg.type === 'defend') chosen = layouts[2];
-    else chosen = layouts[1];
+    if (cfg.id === 1) {
+      chosen = layouts[0];
+    } else if (cfg.id === 2) {
+      // Industrial battlefield with 3 distinct combat zones & cover
+      chosen = [
+        // Zone 1 (Western Staging) cover
+        { x: w * 0.22, y: h * 0.25, w: 80, h: 45 },
+        { x: w * 0.22, y: h * 0.72, w: 80, h: 45 },
+        // Zone 2 (Central Industrial Corridor) bunkers
+        { x: w * 0.48, y: h * 0.20, w: 70, h: 110 },
+        { x: w * 0.48, y: h * 0.70, w: 70, h: 110 },
+        // Zone 3 (Eastern Mini-Boss Arena) pillars
+        { x: w * 0.74, y: h * 0.28, w: 65, h: 65 },
+        { x: w * 0.74, y: h * 0.68, w: 65, h: 65 }
+      ];
+    } else if (cfg.type === 'defend') {
+      chosen = layouts[2];
+    } else {
+      chosen = layouts[1];
+    }
 
     chosen.forEach((b) => {
       obs.push({
