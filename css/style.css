@@ -972,6 +972,95 @@ html, body {
   padding: 12px;
 }
 
+/* SOCIAL HUB */
+.social-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.social-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.social-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: rgba(5, 10, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.presence-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 5px;
+}
+.st-online { background: #00ff9d; box-shadow: 0 0 8px #00ff9d; }
+.st-in_match { background: #ff2a55; box-shadow: 0 0 8px #ff2a55; }
+.st-in_lobby { background: #ffd166; box-shadow: 0 0 8px #ffd166; }
+.st-offline { background: #64748b; }
+.notif-pill {
+  background: var(--red);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.chat-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 12px;
+}
+.chat-messages-box {
+  height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+.chat-msg {
+  max-width: 78%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.chat-msg.mine {
+  align-self: flex-end;
+  background: rgba(0, 180, 216, 0.25);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+}
+.chat-msg.theirs {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.chat-meta {
+  font-size: 9px;
+  color: var(--text-dim);
+  margin-top: 2px;
+  text-align: right;
+}
+.emoji-bar {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+@media (max-width: 720px) {
+  .chat-layout { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 720px) {
   .hud-player { min-width: 180px; }
   .hud-objective { order: 3; max-width: 100%; width: 100%; }

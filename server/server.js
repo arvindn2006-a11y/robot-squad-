@@ -603,6 +603,14 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ ok: true, rooms: rooms.size }));
     return;
   }
+  if (urlPath === '/api/public-config') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      supabaseUrl: process.env.SUPABASE_URL || '',
+      supabaseAnonKey: process.env.SUPABASE_ANON_KEY || ''
+    }));
+    return;
+  }
   if (urlPath === '/api/leaderboard') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ leaderboard: getLeaderboard() }));
@@ -682,6 +690,33 @@ server.on('upgrade', (req, socket) => {
         addPlayerToRoom(room, client);
         sendWs(socket, { type: 'joined_room', code: room.code, mode: room.mode, mapId: room.map.id });
         if (room.players.size >= room.maxPlayers) startMatch(room);
+      } else if (msg.type === 'join_or_create_private') {
+        const code = String(msg.code || '').toUpperCase().trim();
+        if (!code) return sendWs(socket, { type: 'error', message: 'Invalid private room code.' });
+        let room = rooms.get(code);
+        if (!room) {
+          const map = ARENA_MAPS[msg.mapId] || ARENA_MAPS.neonCity;
+          room = {
+            code,
+            mode: MODE_MAX_PLAYERS[msg.mode] ? msg.mode : '1v1',
+            maxPlayers: MODE_MAX_PLAYERS[msg.mode] || 2,
+            map,
+            status: 'waiting',
+            timer: 90,
+            players: new Map(),
+            projectiles: [],
+            teamScores: { A: 0, B: 0 },
+            lastTick: Date.now()
+          };
+          rooms.set(code, room);
+        }
+        if (!room.players.has(client.id) && room.players.size < room.maxPlayers) {
+          addPlayerToRoom(room, client);
+        }
+        sendWs(socket, { type: 'joined_room', code: room.code, mode: room.mode, mapId: room.map.id });
+        if (msg.autoStart && room.players.size >= 2 && room.status === 'waiting') {
+          startMatch(room);
+        }
       } else if (msg.type === 'matchmake') {
         let target = null;
         rooms.forEach((r) => {

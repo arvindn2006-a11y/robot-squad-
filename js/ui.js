@@ -1,7 +1,7 @@
 window.RobotSquad = window.RobotSquad || {};
 
 window.RobotSquad.UI = (() => {
-  const { Audio, ROBOT_CLASSES, LEVELS, CUSTOMIZATION, SaveManager, Entities, Engine, Multiplayer } = window.RobotSquad;
+  const { Audio, ROBOT_CLASSES, LEVELS, CUSTOMIZATION, SaveManager, Entities, Engine, Multiplayer, Social } = window.RobotSquad;
 
   const screens = {
     title: document.getElementById('screen-title'),
@@ -9,6 +9,7 @@ window.RobotSquad.UI = (() => {
     hangar: document.getElementById('screen-hangar'),
     garage: document.getElementById('screen-garage'),
     multiplayer: document.getElementById('screen-multiplayer'),
+    social: document.getElementById('screen-social'),
     howto: document.getElementById('screen-howto'),
     pause: document.getElementById('screen-pause'),
     result: document.getElementById('screen-result')
@@ -699,6 +700,15 @@ window.RobotSquad.UI = (() => {
     const uname = document.getElementById('mp-username').value.trim() || 'AcePilot';
     document.getElementById('mp-username').value = uname;
     Multiplayer.connect(uname, document.getElementById('mp-bot-select').value);
+  });
+  document.getElementById('btn-social').addEventListener('click', () => {
+    Audio.click();
+    showScreen('social');
+    Social.init();
+  });
+  document.getElementById('btn-social-back').addEventListener('click', () => {
+    Audio.click();
+    showScreen('title');
   });
   document.getElementById('btn-mp-back').addEventListener('click', () => {
     Audio.click();

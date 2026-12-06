@@ -704,6 +704,7 @@
           <button class="btn btn-secondary" id="btn-endless">ENDLESS SURVIVAL MODE</button>
           <button class="btn btn-secondary" id="btn-bossrush">BOSS RUSH MODE</button>
           <button class="btn btn-secondary" id="btn-multiplayer">MULTIPLAYER ARENA (PvP)</button>
+          <button class="btn btn-secondary" id="btn-social">SOCIAL HUB // FRIENDS &amp; CHAT <span id="social-badge-btn" class="notif-pill hidden">0</span></button>
           <button class="btn btn-secondary" id="btn-garage">ROBOT GARAGE &amp; CUSTOMIZATION</button>
           <button class="btn btn-secondary" id="btn-level-select">SELECT SECTOR (1–10)</button>
           <button class="btn btn-secondary" id="btn-hangar">SQUAD HANGAR &amp; UPGRADES</button>
@@ -830,6 +831,189 @@
         </div>
       </div>
     </div>
+
+    <!-- SOCIAL HUB: ACCOUNTS, FRIENDS, 1-TO-1 CHAT, NOTIFICATIONS, PRIVATE ROOMS -->
+    <div id="screen-social" class="screen overlay-screen hidden">
+      <div class="menu-card wide-card social-card">
+        <div class="card-header">
+          <div>
+            <div class="logo-tag">REAL-TIME NETWORK // SUPABASE</div>
+            <h2>SOCIAL HUB</h2>
+          </div>
+          <div class="hangar-wallet">
+            <span id="social-my-status" class="wallet-pill">Signed Out</span>
+            <button class="btn btn-ghost" id="btn-social-back">BACK</button>
+          </div>
+        </div>
+
+        <!-- 5 Navigation Sections -->
+        <div class="social-nav" id="social-nav">
+          <button class="icon-btn active" data-stab="home">HOME</button>
+          <button class="icon-btn" data-stab="friends">FRIENDS <span id="nav-friends-count"></span></button>
+          <button class="icon-btn" data-stab="messages">MESSAGES <span id="nav-unread-badge" class="notif-pill hidden">0</span></button>
+          <button class="icon-btn" data-stab="notifications">NOTIFICATIONS <span id="nav-notif-badge" class="notif-pill hidden">0</span></button>
+          <button class="icon-btn" data-stab="profile">PROFILE</button>
+        </div>
+
+        <!-- Supabase Config Banner (only shown if env config not yet set) -->
+        <div id="social-cfg-box" class="mp-room-box hidden" style="margin-bottom:12px;">
+          <div style="font-size:12px;margin-bottom:6px;"><strong>Supabase Public Config</strong> (URL &amp; Anon Key only — never paste Service Role Key)</div>
+          <div class="mp-form-row">
+            <input id="cfg-sb-url" type="text" placeholder="https://YOUR_REF.supabase.co" class="mp-input" />
+            <input id="cfg-sb-key" type="text" placeholder="Supabase Anon Public Key" class="mp-input" />
+            <button class="btn btn-primary" id="btn-save-sb-cfg">SAVE &amp; CONNECT</button>
+          </div>
+        </div>
+
+        <!-- Auth Gate (Sign Up / Sign In) -->
+        <div id="social-auth-gate" class="mp-panel">
+          <h4>PLAYER ACCOUNT SIGN IN / REGISTER</h4>
+          <div class="mp-form-row">
+            <input id="auth-email" type="email" placeholder="Email" class="mp-input" />
+            <input id="auth-password" type="password" placeholder="Password (6+ chars)" class="mp-input" />
+            <input id="auth-username" type="text" maxlength="20" placeholder="Unique Username (for Sign Up)" class="mp-input" />
+          </div>
+          <div class="mp-form-row" style="margin-top:8px;">
+            <button class="btn btn-primary" id="btn-auth-signin">SIGN IN</button>
+            <button class="btn btn-secondary" id="btn-auth-signup">CREATE ACCOUNT</button>
+          </div>
+          <div id="auth-msg" style="font-size:12px;color:#ff8fa3;margin-top:8px;min-height:16px;"></div>
+        </div>
+
+        <!-- Authenticated Social Views -->
+        <div id="social-authed-body" class="hidden">
+          <!-- HOME TAB -->
+          <div id="stab-home" class="stab-pane">
+            <div class="mp-grid">
+              <div class="mp-panel">
+                <h4>SQUAD SOCIAL OVERVIEW</h4>
+                <div id="social-home-summary" style="font-size:13px;line-height:1.7;"></div>
+              </div>
+              <div class="mp-panel">
+                <h4>PRIVATE MATCH ROOMS</h4>
+                <div class="mp-form-row">
+                  <select id="priv-mode" class="mp-input">
+                    <option value="1v1">1v1 Duel</option>
+                    <option value="2v2">2v2 Team Battle</option>
+                    <option value="ffa">Free For All (4P)</option>
+                  </select>
+                  <select id="priv-map" class="mp-input">
+                    <option value="neonCity">Neon City Arena</option>
+                    <option value="desertZone">Desert Combat Zone</option>
+                    <option value="industrialFactory">Industrial Robot Factory</option>
+                  </select>
+                  <button class="btn btn-primary" id="btn-priv-create">CREATE PRIVATE ROOM</button>
+                </div>
+                <div class="mp-form-row" style="margin-top:8px;">
+                  <input id="priv-join-code" type="text" maxlength="6" placeholder="PRIVATE CODE" class="mp-input" style="text-transform:uppercase" />
+                  <button class="btn btn-secondary" id="btn-priv-join">JOIN CODE</button>
+                </div>
+                <div id="priv-room-lobby" class="mp-room-box hidden">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+                    <strong>PRIVATE ROOM: <span id="priv-room-code" class="neon-cyan"></span></strong>
+                    <div style="display:flex;gap:6px;">
+                      <button class="btn btn-secondary" id="btn-priv-ready" style="padding:6px 10px;font-size:11px;">READY</button>
+                      <button class="btn btn-primary hidden" id="btn-priv-start" style="padding:6px 10px;font-size:11px;">START MATCH</button>
+                      <button class="btn btn-ghost" id="btn-priv-leave" style="padding:6px 10px;font-size:11px;">LEAVE</button>
+                    </div>
+                  </div>
+                  <div id="priv-room-members" style="margin-top:8px;font-size:12px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- FRIENDS TAB -->
+          <div id="stab-friends" class="stab-pane hidden">
+            <div class="mp-grid">
+              <div class="mp-panel">
+                <h4>SEARCH PLAYERS &amp; SEND REQUEST</h4>
+                <div class="mp-form-row">
+                  <input id="friend-search-input" type="text" placeholder="Search by username..." class="mp-input" />
+                  <button class="btn btn-primary" id="btn-friend-search">SEARCH</button>
+                </div>
+                <div id="friend-search-results" class="social-list" style="margin-top:8px;"></div>
+                <h4 style="margin-top:12px;">PENDING REQUESTS</h4>
+                <div id="friend-requests-list" class="social-list"></div>
+              </div>
+              <div class="mp-panel">
+                <h4>FRIENDS LIST (<span id="friends-total-count">0</span>)</h4>
+                <div id="friends-list" class="social-list" style="max-height:280px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- MESSAGES TAB (1-to-1 Real-Time Chat) -->
+          <div id="stab-messages" class="stab-pane hidden">
+            <div class="chat-layout">
+              <div class="mp-panel chat-sidebar">
+                <h4>CONVERSATIONS</h4>
+                <div id="chat-threads-list" class="social-list" style="max-height:270px;"></div>
+              </div>
+              <div class="mp-panel chat-main">
+                <div id="chat-peer-header" style="font-weight:800;font-size:13px;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.1);">Select a friend to chat</div>
+                <div id="chat-messages-box" class="chat-messages-box"></div>
+                <div id="chat-typing-ind" style="font-size:11px;color:#00f0ff;min-height:16px;"></div>
+                <div class="emoji-bar" id="chat-emoji-bar">
+                  <button class="icon-btn" data-em="😀">😀</button>
+                  <button class="icon-btn" data-em="🔥">🔥</button>
+                  <button class="icon-btn" data-em="🤖">🤖</button>
+                  <button class="icon-btn" data-em="⚡">⚡</button>
+                  <button class="icon-btn" data-em="🎯">🎯</button>
+                  <button class="icon-btn" data-em="🏆">🏆</button>
+                </div>
+                <div class="mp-form-row">
+                  <input id="pm-input" type="text" maxlength="1000" placeholder="Type a private message..." class="mp-input" />
+                  <button class="btn btn-primary" id="btn-pm-send">SEND</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- NOTIFICATIONS TAB -->
+          <div id="stab-notifications" class="stab-pane hidden">
+            <div class="mp-panel">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                <h4>REAL-TIME NOTIFICATIONS</h4>
+                <button class="btn btn-ghost" id="btn-notif-readall" style="padding:5px 10px;font-size:11px;">MARK ALL READ</button>
+              </div>
+              <div id="notifications-list" class="social-list" style="max-height:290px;"></div>
+            </div>
+          </div>
+
+          <!-- PROFILE TAB -->
+          <div id="stab-profile" class="stab-pane hidden">
+            <div class="mp-panel">
+              <h4>YOUR ACCOUNT &amp; PRESENCE</h4>
+              <div id="profile-summary" style="font-size:13px;margin-bottom:10px;"></div>
+              <div class="mp-form-row">
+                <input id="prof-edit-username" type="text" maxlength="20" placeholder="New Username" class="mp-input" />
+                <select id="prof-edit-avatar" class="mp-input">
+                  <option value="🤖">🤖 Mech Unit</option>
+                  <option value="⚡">⚡ Cyber Volt</option>
+                  <option value="🔥">🔥 Apex Blaze</option>
+                  <option value="🛡️">🛡️ Aegis Guard</option>
+                  <option value="🎯">🎯 Rail Sniper</option>
+                  <option value="👑">👑 Omega Prime</option>
+                </select>
+                <select id="prof-edit-status" class="mp-input">
+                  <option value="online">Online</option>
+                  <option value="in_lobby">In Lobby</option>
+                  <option value="in_match">In Match</option>
+                </select>
+              </div>
+              <div class="mp-form-row" style="margin-top:10px;">
+                <button class="btn btn-primary" id="btn-prof-save">SAVE PROFILE</button>
+                <button class="btn btn-ghost" id="btn-auth-signout">SIGN OUT</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Real-time Global Social Toast -->
+    <div id="social-toast" class="hud-banner hidden"></div>
 
     <!-- ROBOT GARAGE & CUSTOMIZATION SCREEN -->
     <div id="screen-garage" class="screen overlay-screen hidden">
@@ -1091,6 +1275,7 @@
   </script>
 
   <!-- Playable Game Modules -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="js/audio.js"></script>
   <script defer src="js/data.js"></script>
   <script defer src="js/campaign_50.js"></script>
@@ -1098,6 +1283,7 @@
   <script defer src="js/levels.js"></script>
   <script defer src="js/engine.js"></script>
   <script defer src="js/multiplayer.js"></script>
+  <script defer src="js/social.js"></script>
   <script defer src="js/ui.js"></script>
 </body>
 

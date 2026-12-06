@@ -433,6 +433,15 @@ window.RobotSquad.Multiplayer = (() => {
     sendChat: (text) => sendSafe({ type: 'chat', text }),
     toggleVoice,
     leaveMatch: () => { inMatch = false; stopRenderLoop(); },
+    joinPrivateArena: (username, botId, code, mode, mapId, autoStart) => {
+      connect(username, botId);
+      const waitWs = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          clearInterval(waitWs);
+          ws.send(JSON.stringify({ type: 'join_or_create_private', code, mode, mapId, autoStart }));
+        }
+      }, 150);
+    },
     isInMatch: () => inMatch,
     setTouchMove: (active, dx, dy) => { touch.active = active; touch.dx = dx; touch.dy = dy; },
     setTouchFire: (firing) => { touch.firing = firing; },
