@@ -142,11 +142,18 @@ window.RobotSquad.Entities = (() => {
     const pulse = 0.88 + Math.sin(performance.now() * 0.005) * 0.12;
 
     // Outer energy ring
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.55)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = core.shieldTimer > 0 ? 'rgba(56, 189, 248, 0.95)' : 'rgba(0, 240, 255, 0.55)';
+    ctx.lineWidth = core.shieldTimer > 0 ? 5 : 3;
     ctx.beginPath();
-    ctx.arc(0, 0, core.radius + 14 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, core.radius + (core.shieldTimer > 0 ? 24 : 14 * pulse), 0, Math.PI * 2);
     ctx.stroke();
+
+    if (core.shieldTimer > 0) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.beginPath();
+      ctx.arc(0, 0, core.radius + 24, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Base pedestal
     ctx.fillStyle = '#0f223d';
@@ -300,6 +307,24 @@ window.RobotSquad.Entities = (() => {
       ctx.textAlign = 'center';
       ctx.fillStyle = col;
       ctx.fillText(s.hacked ? 'HACKED' : '[HACK]', s.x, s.y - 20);
+      ctx.restore();
+      return;
+    } else if (s.kind === 'repairStation' || s.kind === 'shieldStation') {
+      const isRepair = s.kind === 'repairStation';
+      const col = isRepair ? '#00ff9d' : '#38bdf8';
+      ctx.fillStyle = isRepair ? 'rgba(0, 255, 157, 0.12)' : 'rgba(56, 189, 248, 0.12)';
+      ctx.strokeStyle = s.cd > 0 ? 'rgba(255,255,255,0.25)' : col;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = s.cd > 0 ? '#8ba0c2' : col;
+      ctx.fillText(s.cd > 0 ? `COOLDOWN ${Math.ceil(s.cd)}s` : (isRepair ? 'REPAIR CORE' : 'CORE SHIELD'), s.x, s.y - s.radius - 8);
       ctx.restore();
       return;
     } else if (s.kind === 'hq') {
@@ -463,6 +488,33 @@ window.RobotSquad.Entities = (() => {
     ctx.restore();
   }
 
+  function drawAllyTurret(ctx, t) {
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    const disabled = t.disabledTimer > 0;
+    ctx.fillStyle = '#0f223d';
+    ctx.strokeStyle = disabled ? '#a855f7' : '#00f0ff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.rotate(t.angle || 0);
+    ctx.fillStyle = disabled ? '#6b21a8' : '#38bdf8';
+    ctx.fillRect(4, -3.5, 18, 7);
+    ctx.restore();
+
+    if (disabled) {
+      ctx.save();
+      ctx.font = 'bold 10px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#c084fc';
+      ctx.fillText('HACKED!', t.x, t.y - 24);
+      ctx.restore();
+    }
+  }
+
   return {
     drawRobotSprite,
     drawCore,
@@ -471,6 +523,7 @@ window.RobotSquad.Entities = (() => {
     drawMovingLaser,
     drawCamera,
     drawLaserTrap,
-    drawEscapeZone
+    drawEscapeZone,
+    drawAllyTurret
   };
 })();

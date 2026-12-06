@@ -35,6 +35,9 @@ window.RobotSquad.Engine = (() => {
   let escapeCountdown = 0;
   let eliteSpawned = false;
   let hackingTerminal = null;
+  let allyTurrets = [];
+  let wavePrepTimer = 0;
+  let guardCoreMode = false;
   let core = null;
 
   // Level state
@@ -137,7 +140,7 @@ window.RobotSquad.Engine = (() => {
       hitFlash: 0,
       stunTimer: 0,
       isEnemy: true,
-      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender',
+      isBoss: tpl.ai === 'boss1' || tpl.ai === 'boss2' || tpl.ai === 'commandBoss' || tpl.ai === 'eliteDefender' || tpl.ai === 'commanderBot',
       phase: 1
     };
     enemies.push(enemy);
@@ -170,6 +173,9 @@ window.RobotSquad.Engine = (() => {
     escapeCountdown = currentLevel.escapeTime || 35;
     eliteSpawned = false;
     hackingTerminal = null;
+    allyTurrets = [];
+    wavePrepTimer = 0;
+    guardCoreMode = false;
     core = null;
     bossRef = null;
 
@@ -233,8 +239,32 @@ window.RobotSquad.Engine = (() => {
         );
       }
     } else if (currentLevel.type === 'defend') {
-      core = { x: worldW * 0.5, y: worldH * 0.5, radius: 34, hp: currentLevel.coreHp, maxHp: currentLevel.coreHp };
+      core = { x: worldW * 0.5, y: worldH * 0.5, radius: 34, hp: currentLevel.coreHp, maxHp: currentLevel.coreHp, shieldTimer: 0 };
       spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[0]);
+
+      // 4 Deployable Defensive Turrets around the Energy Core
+      [
+        { x: worldW * 0.5 - 110, y: worldH * 0.5 - 105 },
+        { x: worldW * 0.5 + 110, y: worldH * 0.5 - 105 },
+        { x: worldW * 0.5 - 110, y: worldH * 0.5 + 105 },
+        { x: worldW * 0.5 + 110, y: worldH * 0.5 + 105 }
+      ].forEach((tp) => {
+        allyTurrets.push({ x: tp.x, y: tp.y, angle: 0, fireCd: 0, disabledTimer: 0 });
+      });
+
+      // Repair & Electric Shield Stations
+      structures.push(
+        { kind: 'repairStation', x: worldW * 0.5 - 140, y: worldH * 0.5, radius: 26, hp: 9999, maxHp: 9999, cd: 0 },
+        { kind: 'shieldStation', x: worldW * 0.5 + 140, y: worldH * 0.5, radius: 26, hp: 9999, maxHp: 9999, cd: 0 }
+      );
+
+      // Initial Energy Cells & Health Pickups in 4 attack corridors
+      pickups.push(
+        { x: worldW * 0.5, y: worldH * 0.5 - 220, type: 'energy', value: 40, color: '#00f0ff', life: 999 },
+        { x: worldW * 0.5, y: worldH * 0.5 + 220, type: 'energy', value: 40, color: '#00f0ff', life: 999 },
+        { x: worldW * 0.5 - 260, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 999 },
+        { x: worldW * 0.5 + 260, y: worldH * 0.5, type: 'hp', value: 45, color: '#00ff9d', life: 999 }
+      );
     } else if (currentLevel.type === 'rescue') {
       const cageSpots = [
         { x: worldW * 0.48, y: worldH * 0.2 },
@@ -540,6 +570,16 @@ window.RobotSquad.Engine = (() => {
     addFloatText(e.x, e.y - e.radius - 8, `-${Math.round(dmg)}`, '#ffd166');
   }
 
+  function damageCore(dmg) {
+    if (!core) return;
+    if (core.shieldTimer > 0) {
+      addFloatText(core.x, core.y - core.radius - 12, 'SHIELDED', '#38bdf8');
+      return;
+    }
+    core.hp = Math.max(0, core.hp - dmg);
+    addFloatText(core.x, core.y - core.radius - 12, `-${Math.round(dmg)}`, '#ff2a55');
+  }
+
   function damageSquadUnit(u, dmg) {
     if (u.shieldTimer > 0) {
       addFloatText(u.x, u.y - u.radius - 10, 'SHIELDED', '#38bdf8');
@@ -598,8 +638,10 @@ window.RobotSquad.Engine = (() => {
     elapsed += dt;
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
 
-    // Spawn queue processing
-    if (spawnQueue.length > 0) {
+    // Spawn queue processing (paused during wavePrepTimer countdown)
+    if (wavePrepTimer > 0) {
+      wavePrepTimer = Math.max(0, wavePrepTimer - dt);
+    } else if (spawnQueue.length > 0) {
       spawnTimer -= dt;
       if (spawnTimer <= 0) {
         const nextType = spawnQueue.shift();
@@ -608,6 +650,63 @@ window.RobotSquad.Engine = (() => {
         spawnTimer = 0.65;
       }
     }
+
+    // Level 4: Core Shield, Defensive Turrets, Repair & Shield Stations
+    if (core) {
+      core.shieldTimer = Math.max(0, core.shieldTimer - dt);
+    }
+    allyTurrets.forEach((t) => {
+      t.fireCd = Math.max(0, t.fireCd - dt);
+      t.disabledTimer = Math.max(0, t.disabledTimer - dt);
+      if (t.disabledTimer > 0) {
+        if (leader && !leader.dead && Math.hypot(leader.x - t.x, leader.y - t.y) < 50) {
+          t.disabledTimer = Math.max(0, t.disabledTimer - dt * 2.5);
+        }
+        return;
+      }
+      let near = null, bestD = 380;
+      enemies.forEach((e) => {
+        const d = Math.hypot(e.x - t.x, e.y - t.y);
+        if (d < bestD) { bestD = d; near = e; }
+      });
+      if (near) {
+        t.angle = Math.atan2(near.y - t.y, near.x - t.x);
+        if (t.fireCd <= 0) {
+          t.fireCd = 0.42;
+          projectiles.push({
+            x: t.x + Math.cos(t.angle) * 18,
+            y: t.y + Math.sin(t.angle) * 18,
+            vx: Math.cos(t.angle) * 620,
+            vy: Math.sin(t.angle) * 620,
+            damage: 14,
+            radius: 4,
+            color: '#00f0ff',
+            rangeLeft: 410,
+            isEnemy: false
+          });
+        }
+      }
+    });
+    structures.forEach((st) => {
+      if (st.kind === 'repairStation' || st.kind === 'shieldStation') {
+        st.cd = Math.max(0, (st.cd || 0) - dt);
+        if (st.cd <= 0 && leader && !leader.dead && Math.hypot(leader.x - st.x, leader.y - st.y) < st.radius + leader.radius + 12) {
+          if (st.kind === 'repairStation' && core && core.hp < core.maxHp && leader.energy >= 20) {
+            leader.energy -= 20;
+            core.hp = Math.min(core.maxHp, core.hp + 60);
+            squad.forEach((s) => { if (!s.dead) s.hp = Math.min(s.maxHp, s.hp + 25); });
+            st.cd = 6.0;
+            Audio.heal();
+            addFloatText(core.x, core.y - 34, '+60 CORE HP', '#00ff9d');
+          } else if (st.kind === 'shieldStation' && core) {
+            core.shieldTimer = 7.5;
+            st.cd = 12.0;
+            Audio.shield();
+            addFloatText(core.x, core.y - 34, 'ELECTRIC SHIELD!', '#38bdf8');
+          }
+        }
+      }
+    });
 
     // Level-specific spawners / survival
     if (currentLevel.type === 'survive') {
@@ -691,11 +790,13 @@ window.RobotSquad.Engine = (() => {
           if (d < bestD) { bestD = d; nearest = e; }
         });
 
-        // Follow formation near leader
-        if (leader && !leader.dead) {
+        // Follow formation near leader (or guard Core in Level 4 when guardCoreMode is active)
+        const anchor = (guardCoreMode && core) ? core : leader;
+        if (anchor && !anchor.dead) {
           const formAngle = (idx * Math.PI * 2) / Math.max(1, squad.length - 1);
-          const tx = leader.x + Math.cos(formAngle) * 75;
-          const ty = leader.y + Math.sin(formAngle) * 75;
+          const distFromAnchor = (guardCoreMode && core) ? 95 : 75;
+          const tx = anchor.x + Math.cos(formAngle) * distFromAnchor;
+          const ty = anchor.y + Math.sin(formAngle) * distFromAnchor;
           const dx = tx - u.x;
           const dy = ty - u.y;
           const dist = Math.hypot(dx, dy);
@@ -1039,6 +1140,127 @@ window.RobotSquad.Engine = (() => {
           e.vx = Math.cos(elapsed * 0.9 + i) * 45;
           e.vy = Math.sin(elapsed * 0.9 + i) * 45;
         }
+      } else if (e.ai === 'explosiveBot') {
+        // Prioritizes Core and detonates on contact
+        const dest = core || target;
+        const da = Math.atan2(dest.y - e.y, dest.x - e.x);
+        const dd = Math.hypot(dest.x - e.x, dest.y - e.y);
+        e.angle = da;
+        e.vx = Math.cos(da) * e.speed;
+        e.vy = Math.sin(da) * e.speed;
+        if (dd < e.radius + dest.radius + 10) {
+          explode(e.x, e.y, '#f97316', 28, 250);
+          Audio.explosion();
+          if (dest === core) damageCore(e.damage);
+          else damageSquadUnit(dest, e.damage);
+          enemies.splice(i, 1);
+          continue;
+        }
+      } else if (e.ai === 'tankBot') {
+        // Heavy armored bot firing dual heavy shells
+        if (bestD > e.range * 0.72) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx *= 0.8;
+          e.vy *= 0.8;
+        }
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          [-0.12, 0.12].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 370, vy: Math.sin(a) * 370,
+              damage: e.damage, radius: 6.5, color: '#ef4444', rangeLeft: 440, isEnemy: true
+            });
+          });
+        }
+      } else if (e.ai === 'swarmDrone') {
+        // Fast group flyer that weaves and fires light bolts
+        const weave = Math.sin(elapsed * 5 + i) * 0.45;
+        e.vx = Math.cos(angle + weave) * e.speed;
+        e.vy = Math.sin(angle + weave) * e.speed;
+        if (e.fireCd <= 0 && bestD < e.range) {
+          e.fireCd = e.fireRate;
+          projectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(angle) * 430, vy: Math.sin(angle) * 430,
+            damage: e.damage, radius: 4, color: '#38bdf8', rangeLeft: 320, isEnemy: true
+          });
+        }
+      } else if (e.ai === 'hackerBot') {
+        // Targets active defensive turrets to disable them, else attacks squad
+        let nearTurret = null, td = Infinity;
+        allyTurrets.forEach((t) => {
+          if (t.disabledTimer <= 0) {
+            const d = Math.hypot(t.x - e.x, t.y - e.y);
+            if (d < td) { td = d; nearTurret = t; }
+          }
+        });
+        if (nearTurret) {
+          const ta = Math.atan2(nearTurret.y - e.y, nearTurret.x - e.x);
+          e.angle = ta;
+          if (td > 90) {
+            e.vx = Math.cos(ta) * e.speed;
+            e.vy = Math.sin(ta) * e.speed;
+          } else {
+            e.vx *= 0.8; e.vy *= 0.8;
+            if (e.fireCd <= 0) {
+              e.fireCd = 2.0;
+              nearTurret.disabledTimer = 5.5;
+              Audio.alarm();
+              explode(nearTurret.x, nearTurret.y, '#a855f7', 10, 120);
+            }
+          }
+        } else {
+          if (bestD > e.range * 0.8) {
+            e.vx = Math.cos(angle) * e.speed;
+            e.vy = Math.sin(angle) * e.speed;
+          } else {
+            e.vx *= 0.8; e.vy *= 0.8;
+          }
+          if (e.fireCd <= 0 && bestD < e.range) {
+            e.fireCd = e.fireRate;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(angle) * 410, vy: Math.sin(angle) * 410,
+              damage: e.damage, radius: 5, color: '#a855f7', rangeLeft: 360, isEnemy: true
+            });
+          }
+        }
+      } else if (e.ai === 'commanderBot') {
+        // Level 4 Final Boss: 4-way aimed spread + 12-way radial pulse + swarm summon
+        if (bestD > 240) {
+          e.vx = Math.cos(angle) * e.speed;
+          e.vy = Math.sin(angle) * e.speed;
+        } else {
+          e.vx = Math.cos(angle + Math.PI / 2) * e.speed * 0.8;
+          e.vy = Math.sin(angle + Math.PI / 2) * e.speed * 0.8;
+        }
+        if (e.fireCd <= 0) {
+          e.fireCd = e.fireRate;
+          [-0.22, -0.07, 0.07, 0.22].forEach((off) => {
+            const a = angle + off;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 460, vy: Math.sin(a) * 460,
+              damage: e.damage, radius: 6, color: '#ff0044', rangeLeft: 560, isEnemy: true
+            });
+          });
+        }
+        if (e.specialCd <= 0) {
+          e.specialCd = 4.4;
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2 + elapsed;
+            projectiles.push({
+              x: e.x, y: e.y,
+              vx: Math.cos(a) * 340, vy: Math.sin(a) * 340,
+              damage: e.damage * 0.85, radius: 5.5, color: '#f97316', rangeLeft: 500, isEnemy: true
+            });
+          }
+          if (enemies.length < 6) spawnEnemy('swarmDrone', e.x + 45, e.y);
+        }
       } else if (e.ai === 'eliteDefender') {
         // Level 3 Mini-Boss: 4-way burst + radial shockwave
         if (bestD > 220) {
@@ -1227,7 +1449,7 @@ window.RobotSquad.Engine = (() => {
           }
         }
         if (!consumed && core && Math.hypot(p.x - core.x, p.y - core.y) < p.radius + core.radius) {
-          core.hp -= p.damage;
+          damageCore(p.damage);
           consumed = true;
         }
         if (consumed) {
@@ -1332,7 +1554,12 @@ window.RobotSquad.Engine = (() => {
         const clearedNum = waveIndex + 1;
         waveIndex++;
         spawnQueue = LevelBuilder.expandWaveList(currentLevel.waves[waveIndex]);
-        showBanner(`WAVE ${clearedNum} CLEARED! WAVE ${waveIndex + 1} INCOMING!`, 2400);
+        if (currentLevel.type === 'defend') {
+          wavePrepTimer = 5.0;
+          showBanner(`WAVE ${clearedNum} CLEARED! NEXT WAVE IN 5s`, 2600);
+        } else {
+          showBanner(`WAVE ${clearedNum} CLEARED! WAVE ${waveIndex + 1} INCOMING!`, 2400);
+        }
         if (currentLevel.id === 2) {
           pickups.push(
             { x: worldW * 0.45, y: worldH * 0.48, type: 'hp', value: 40, color: '#00ff9d', life: 25 },
@@ -1497,7 +1724,11 @@ window.RobotSquad.Engine = (() => {
     if (currentLevel.type === 'eliminate' || currentLevel.type === 'waves') {
       objEl.textContent = `Wave ${waveIndex + 1}/${currentLevel.waves.length} — Hostiles: ${enemies.length + spawnQueue.length}`;
     } else if (currentLevel.type === 'defend') {
-      objEl.textContent = `Defend Core — Wave ${waveIndex + 1}/${currentLevel.waves.length} (${enemies.length + spawnQueue.length} left)`;
+      if (wavePrepTimer > 0) {
+        objEl.textContent = `Wave ${waveIndex + 1}/${currentLevel.waves.length} incoming in ${Math.ceil(wavePrepTimer)}s!`;
+      } else {
+        objEl.textContent = `Defend Core — Wave ${waveIndex + 1}/${currentLevel.waves.length} (${enemies.length + spawnQueue.length} left)`;
+      }
     } else if (currentLevel.type === 'rescue') {
       objEl.textContent = `Destroy Energy Cages (${currentLevel.cageCount - structures.length}/${currentLevel.cageCount} rescued)`;
     } else if (currentLevel.type === 'rescueFactory') {
@@ -1612,6 +1843,7 @@ window.RobotSquad.Engine = (() => {
     });
 
     if (core) Entities.drawCore(ctx, core);
+    allyTurrets.forEach((t) => Entities.drawAllyTurret(ctx, t));
     if (escapeZone) Entities.drawEscapeZone(ctx, escapeZone);
     cameras.forEach((c) => Entities.drawCamera(ctx, c));
     laserTraps.forEach((tr) => Entities.drawLaserTrap(ctx, tr));
@@ -1684,6 +1916,9 @@ window.RobotSquad.Engine = (() => {
       triggerSpecial(squad[activeIdx]);
     } else if (e.code === 'KeyR') {
       rallySquad();
+    } else if (e.code === 'KeyG' && core) {
+      guardCoreMode = !guardCoreMode;
+      showBanner(guardCoreMode ? 'SQUAD ORDER: GUARD ENERGY CORE' : 'SQUAD ORDER: FOLLOW COMMANDER', 1800);
     } else if (e.code === 'KeyP' || e.code === 'Escape') {
       window.RobotSquad.UI.togglePause();
     }
