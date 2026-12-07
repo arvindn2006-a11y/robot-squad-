@@ -35,6 +35,31 @@ window.RobotSquad.VFX = (() => {
     });
   }
 
+  function spawnExplosion(x, y, color = '#ff2a55', count = 18, radius = 65) {
+    shockwaves.push({ x, y, r: 8, maxR: radius, color, life: 0.35, maxLife: 0.35, width: 3.5 });
+    for (let i = 0; i < count; i++) {
+      spawnSpark(x, y, color, 220, 0.32 + Math.random() * 0.25, 2.2 + Math.random() * 2.8);
+    }
+  }
+
+  function spawnMuzzleFlash(x, y, angle, color = '#00f0ff') {
+    for (let i = 0; i < 4; i++) {
+      const spread = angle + (Math.random() - 0.5) * 0.45;
+      const spd = 90 + Math.random() * 110;
+      if (particles.length >= MAX_PARTICLES) particles.shift();
+      particles.push({
+        x, y,
+        vx: Math.cos(spread) * spd,
+        vy: Math.sin(spread) * spd,
+        color,
+        life: 0.14,
+        maxLife: 0.14,
+        size: 2.2,
+        drag: 0.85
+      });
+    }
+  }
+
   function update(dt) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -69,6 +94,8 @@ window.RobotSquad.VFX = (() => {
   return {
     clear,
     spawnSpark,
+    spawnExplosion,
+    spawnMuzzleFlash,
     update,
     getCounts
   };
