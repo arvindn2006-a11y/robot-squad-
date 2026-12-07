@@ -220,6 +220,7 @@ window.RobotSquad.Engine = (() => {
     pickups = [];
     particles = [];
     if (window.RobotSquad.VFX) window.RobotSquad.VFX.clear();
+    if (window.RobotSquad.DamageNumbers) window.RobotSquad.DamageNumbers.clear();
     if (window.RobotSquad.Telemetry) window.RobotSquad.Telemetry.reset();
     floatTexts = [];
     structures = [];
@@ -2535,12 +2536,16 @@ window.RobotSquad.Engine = (() => {
   function update(dt) {
     elapsed += dt;
     if (window.RobotSquad.VFX) window.RobotSquad.VFX.update(dt);
+    if (window.RobotSquad.DamageNumbers) window.RobotSquad.DamageNumbers.update(dt);
     ultimateCd = Math.max(0, ultimateCd - dt);
     if (comboTimer > 0) {
       comboTimer -= dt;
       if (comboTimer <= 0) combo = 1;
     }
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - dt * 18);
+    if (window.RobotSquad.SettingsManager && !window.RobotSquad.SettingsManager.get('screenShake')) {
+      cam.shake = 0;
+    }
 
     // Spawn queue processing (paused during wavePrepTimer countdown)
     if (wavePrepTimer > 0) {
@@ -6356,6 +6361,7 @@ window.RobotSquad.Engine = (() => {
 
     // Particles
     if (window.RobotSquad.VFX) window.RobotSquad.VFX.renderWorld(ctx);
+    if (window.RobotSquad.DamageNumbers) window.RobotSquad.DamageNumbers.render(ctx);
     particles.forEach((pt) => {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
