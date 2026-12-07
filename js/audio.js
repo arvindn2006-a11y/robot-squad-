@@ -146,6 +146,26 @@ window.RobotSquad.Audio = (() => {
     stopAmbience,
     step: () => playTone(120, 75, 0.04, 'triangle', 0.025, 'sfx'),
     hover: () => playTone(480, 560, 0.025, 'sine', 0.025, 'sfx'),
+    dash: () => playTone(380, 920, 0.12, 'sawtooth', 0.06, 'sfx'),
+    ult: () => {
+      playTone(220, 880, 0.25, 'sawtooth', 0.09, 'sfx');
+      setTimeout(() => playTone(440, 1320, 0.22, 'triangle', 0.08, 'sfx'), 110);
+    },
+    turretFire: () => playTone(620, 260, 0.07, 'square', 0.045, 'sfx'),
+    shieldBlock: () => playTone(880, 440, 0.1, 'triangle', 0.06, 'sfx'),
+    critHit: () => playTone(980, 1480, 0.09, 'sine', 0.075, 'sfx'),
+    levelStart: () => {
+      playTone(330, 440, 0.14, 'triangle', 0.07, 'sfx');
+      setTimeout(() => playTone(440, 660, 0.22, 'triangle', 0.08, 'sfx'), 140);
+    },
+    waveClear: () => {
+      playTone(440, 554, 0.12, 'sine', 0.07, 'sfx');
+      setTimeout(() => playTone(554, 659, 0.16, 'sine', 0.07, 'sfx'), 120);
+    },
+    objectiveComplete: () => {
+      playTone(523, 659, 0.12, 'triangle', 0.08, 'sfx');
+      setTimeout(() => playTone(659, 1046, 0.2, 'triangle', 0.08, 'sfx'), 120);
+    },
     laser: () => playTone(740, 220, 0.09, 'sawtooth', 0.06, 'sfx'),
     railgun: () => playTone(1200, 140, 0.22, 'sawtooth', 0.09, 'sfx'),
     cannon: () => playTone(210, 55, 0.18, 'triangle', 0.11, 'sfx'),
