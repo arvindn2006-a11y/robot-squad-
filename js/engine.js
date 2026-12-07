@@ -6353,6 +6353,17 @@ window.RobotSquad.Engine = (() => {
     ctx.restore();
     if (window.RobotSquad.VFX) window.RobotSquad.VFX.renderOverlay(ctx, canvas.width, canvas.height);
 
+    // Live Tactical Minimap & Telemetry
+    if (window.RobotSquad.HudManager && state === 'playing') {
+      const mm = document.getElementById('hud-minimap');
+      if (mm) {
+        window.RobotSquad.HudManager.renderMinimap(mm.getContext('2d'), {
+          worldW, worldH, obstacles, squad, activeIdx, enemies, core, escapeZone
+        });
+      }
+      window.RobotSquad.HudManager.updateTelemetry(formationMode, combo);
+    }
+
     // Level 8 Red Emergency Lighting during self-destruct
     if (currentLevel && currentLevel.type === 'hqInfiltration' && escapeActive && state === 'playing') {
       const pulse = 0.08 + Math.abs(Math.sin(elapsed * 5)) * 0.14;
