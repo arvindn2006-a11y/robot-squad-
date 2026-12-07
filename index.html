@@ -645,7 +645,9 @@
             <span class="res-item" title="Coins"><i class="dot dot-gold"></i><span id="hud-coins">0</span></span>
             <span class="res-item" title="Upgrade Materials"><i class="dot dot-purple"></i><span id="hud-mats">0</span></span>
             <span class="res-item" title="Enemies Defeated"><i class="dot dot-red"></i><span id="hud-kills">0</span></span>
+            <span class="res-item neon-cyan" id="hud-tactical-pill" style="font-size:10px;letter-spacing:0.08em;">FORM: CIRCLE</span>
           </div>
+          <canvas id="hud-minimap" width="136" height="84" style="display:block;margin-top:4px;border:1px solid rgba(0,240,255,0.32);border-radius:6px;background:rgba(4,10,22,0.8);"></canvas>
           <div class="hud-actions">
             <button class="icon-btn" id="btn-hud-voice" title="Toggle Voice Chat Mic">MIC OFF</button>
             <button class="icon-btn" id="btn-rally" title="Rally Squad (R)">RALLY</button>
@@ -1331,6 +1333,7 @@
   <script defer src="js/vfx.js"></script>
   <script defer src="js/tactics.js"></script>
   <script defer src="js/hazards.js"></script>
+  <script defer src="js/hudManager.js"></script>
   <script defer src="js/cinematic.js"></script>
   <script defer src="js/entities.js"></script>
   <script defer src="js/levels.js"></script>
