@@ -2684,6 +2684,7 @@ window.RobotSquad.Engine = (() => {
         if (mag > 0.05) {
           u.vx = (mx / Math.max(1, mag)) * spd;
           u.vy = (my / Math.max(1, mag)) * spd;
+          if (window.RobotSquad.Tutorial) window.RobotSquad.Tutorial.mark('moved');
         } else {
           u.vx *= 0.75;
           u.vy *= 0.75;
@@ -3335,7 +3336,10 @@ window.RobotSquad.Engine = (() => {
 
         // Drop collectibles
         pickups.push({ x: e.x, y: e.y, type: 'coin', value: e.coins, color: '#ffd166', life: 16 });
-        if (Math.random() < 0.35) {
+        if (window.RobotSquad.LootSystem) {
+          const drop = window.RobotSquad.LootSystem.rollDrop(e);
+          if (drop) pickups.push({ x: e.x + 12, y: e.y, type: drop.type === 'health' ? 'hp' : drop.type, value: drop.value, color: drop.color, life: 14 });
+        } else if (Math.random() < 0.35) {
           pickups.push({ x: e.x + 12, y: e.y, type: 'energy', value: 25, color: '#00f0ff', life: 14 });
         }
         if (Math.random() < 0.22) {
