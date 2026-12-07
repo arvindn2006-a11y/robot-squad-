@@ -56,8 +56,70 @@ window.RobotSquad.EnvironmentRenderer = (() => {
     ctx.restore();
   }
 
+  function drawEnergyCore(ctx, core, t = 0) {
+    if (!core) return;
+    const ratio = Math.max(0, Math.min(1, core.hp / Math.max(1, core.maxHp)));
+    const col = ratio > 0.5 ? '#00f0ff' : ratio > 0.25 ? '#f59e0b' : '#ff2a55';
+    const r = core.radius || 36;
+
+    ctx.save();
+    ctx.translate(core.x, core.y);
+
+    // Outer containment rings
+    ctx.save();
+    ctx.rotate(t * 0.9);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([14, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.rotate(-t * 1.4);
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([8, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Pulsing plasma sphere
+    ctx.fillStyle = col;
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 18;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (0.72 + Math.sin(t * 4) * 0.06), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawRepairStation(ctx, station, t = 0) {
+    if (!station) return;
+    ctx.save();
+    ctx.translate(station.x, station.y);
+    ctx.strokeStyle = '#10b981';
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, station.radius || 32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.rotate(t * 0.6);
+    ctx.fillStyle = '#10b981';
+    ctx.fillRect(-10, -3, 20, 6);
+    ctx.fillRect(-3, -10, 6, 20);
+    ctx.restore();
+  }
+
   return {
     drawCyberFloor,
-    drawCoverBlock
+    drawCoverBlock,
+    drawEnergyCore,
+    drawRepairStation
   };
 })();
