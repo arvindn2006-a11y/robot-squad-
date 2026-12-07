@@ -100,6 +100,77 @@ window.RobotSquad.EnemyRenderer = (() => {
     ctx.fillRect(r * 0.22, -r * 0.32, r * 0.32, r * 0.64);
   }
 
+  function drawSniper(ctx, unit, r, col, glow, t) {
+    // Laser sight line
+    ctx.save();
+    ctx.strokeStyle = glow;
+    ctx.globalAlpha = 0.28 + 0.15 * Math.sin(t * 9);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(r * 1.4, 0);
+    ctx.lineTo(r * 6.5, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Long rail barrel
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(r * 0.1, -2.5, r * 1.45, 5);
+    ctx.strokeRect(r * 0.1, -2.5, r * 1.45, 5);
+
+    // Sleek diamond body
+    ctx.fillStyle = '#120e24';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.85, 0);
+    ctx.lineTo(0, -r * 0.72);
+    ctx.lineTo(-r * 0.78, 0);
+    ctx.lineTo(0, r * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(r * 0.28, 0, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawBomber(ctx, unit, r, col, glow, t) {
+    const pulse = 0.65 + 0.35 * Math.sin(t * 14);
+    // Hazard spikes
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + t * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5);
+      ctx.lineTo(Math.cos(a) * r * 1.05, Math.sin(a) * r * 1.05);
+      ctx.stroke();
+    }
+
+    // Spherical bomb chassis
+    ctx.fillStyle = '#1f100a';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pulsing volatile core
+    ctx.save();
+    ctx.fillStyle = '#fb923c';
+    ctx.globalAlpha = pulse;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function classifyEnemy(unit) {
     if (unit.isBoss) return 'boss';
     const id = unit.id || '';
@@ -119,6 +190,8 @@ window.RobotSquad.EnemyRenderer = (() => {
     const kind = classifyEnemy(unit);
     if (kind === 'drone') return drawDrone(ctx, unit, r, col, glow, t);
     if (kind === 'scout') return drawScout(ctx, unit, r, col, glow);
+    if (kind === 'sniper') return drawSniper(ctx, unit, r, col, glow, t);
+    if (kind === 'bomber') return drawBomber(ctx, unit, r, col, glow, t);
     if (kind === 'trooper') return drawTrooper(ctx, unit, r, col, glow, pose);
     return drawTrooper(ctx, unit, r, col, glow, pose);
   }
@@ -128,6 +201,8 @@ window.RobotSquad.EnemyRenderer = (() => {
     drawDrone,
     drawScout,
     drawTrooper,
+    drawSniper,
+    drawBomber,
     drawEnemy
   };
 })();
