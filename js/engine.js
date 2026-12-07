@@ -2201,6 +2201,7 @@ window.RobotSquad.Engine = (() => {
       unit.ammo = Math.max(0, unit.ammo - 1);
     }
     unit.fireCd = unit.fireRate;
+    unit.attackAnimTimer = 0.16;
     const muzzleX = unit.x + Math.cos(angle) * (unit.radius + 8);
     const muzzleY = unit.y + Math.sin(angle) * (unit.radius + 8);
 
@@ -2623,6 +2624,8 @@ window.RobotSquad.Engine = (() => {
       u.shieldTimer = Math.max(0, u.shieldTimer - dt);
       u.boostTimer = Math.max(0, u.boostTimer - dt);
       u.hitFlash = Math.max(0, u.hitFlash - dt);
+      u.attackAnimTimer = Math.max(0, (u.attackAnimTimer || 0) - dt);
+      u.damageAnimTimer = Math.max(0, (u.damageAnimTimer || 0) - dt);
       u.dashCd = Math.max(0, (u.dashCd || 0) - dt);
       u.dashInvuln = Math.max(0, (u.dashInvuln || 0) - dt);
       u.energy = Math.min(u.maxEnergy, u.energy + dt * (u.energyRegen || 9));
@@ -3264,6 +3267,8 @@ window.RobotSquad.Engine = (() => {
       e.fireCd = Math.max(0, e.fireCd - dt);
       e.specialCd = Math.max(0, e.specialCd - dt);
       e.hitFlash = Math.max(0, e.hitFlash - dt);
+      e.attackAnimTimer = Math.max(0, (e.attackAnimTimer || 0) - dt);
+      e.damageAnimTimer = Math.max(0, (e.damageAnimTimer || 0) - dt);
       e.stunTimer = Math.max(0, e.stunTimer - dt);
 
       if (e.hp <= 0) {
