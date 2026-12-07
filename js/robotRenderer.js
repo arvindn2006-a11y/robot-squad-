@@ -548,6 +548,58 @@ window.RobotSquad.RobotRenderer = (() => {
     ctx.fillRect(-r * 0.09, -r * 0.28, r * 0.18, r * 0.56);
   }
 
+  function drawHeavyUnit(ctx, unit, r, pose, pal, hitFlash) {
+    const stroke = hitFlash ? '#ffffff' : pal.primary;
+    const glow = hitFlash ? '#ffffff' : pal.glow;
+
+    // Massive siege shoulder fortresses
+    [-1, 1].forEach((side) => {
+      ctx.fillStyle = '#1b160d';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.78, side * r * 0.65 - r * 0.25, r * 1.48, r * 0.5, 4);
+      ctx.fill();
+      ctx.stroke();
+      drawJoint(ctx, -r * 0.12, side * r * 0.65, r * 0.16, glow);
+    });
+
+    // Twin heavy siege cannons
+    ctx.save();
+    ctx.translate(-pose.recoil * 1.1, 0);
+    ctx.fillStyle = '#273244';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(r * 0.22, -r * 0.65, r * 1.12, 7);
+    ctx.strokeRect(r * 0.22, -r * 0.65, r * 1.12, 7);
+    ctx.fillRect(r * 0.22, r * 0.65 - 7, r * 1.12, 7);
+    ctx.strokeRect(r * 0.22, r * 0.65 - 7, r * 1.12, 7);
+    ctx.restore();
+
+    // Heavy octagonal siege hull
+    ctx.fillStyle = '#141009';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = Math.cos(a) * r * 0.88;
+      const py = Math.sin(a) * r * 0.88;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Reinforced furnace reactor & visor
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(-r * 0.1, 0, r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(r * 0.25, -r * 0.34, r * 0.32, r * 0.68);
+  }
+
   function drawSupportUnit(ctx, unit, r, pose, pal, hitFlash) {
     const stroke = hitFlash ? '#ffffff' : pal.primary;
     const glow = hitFlash ? '#ffffff' : pal.glow;
@@ -717,6 +769,8 @@ window.RobotSquad.RobotRenderer = (() => {
       drawSniperUnit(ctx, unit, r, pose, pal, hitFlash);
     } else if (!unit.isEnemy && unit.id === 'medic') {
       drawMedicUnit(ctx, unit, r, pose, pal, hitFlash);
+    } else if (!unit.isEnemy && unit.id === 'heavy') {
+      drawHeavyUnit(ctx, unit, r, pose, pal, hitFlash);
     } else if (unit.isEnemy && window.RobotSquad.EnemyRenderer) {
       window.RobotSquad.EnemyRenderer.drawEnemy(ctx, unit, pose, pal, hitFlash, timeSec);
     } else {
@@ -759,6 +813,7 @@ window.RobotSquad.RobotRenderer = (() => {
     drawSpecialistUnit,
     drawSniperUnit,
     drawMedicUnit,
+    drawHeavyUnit,
     drawSupportUnit,
     drawRobot
   };
