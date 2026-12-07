@@ -241,6 +241,74 @@ window.RobotSquad.EnemyRenderer = (() => {
     ctx.fillRect(r * 0.2, -r * 0.38, r * 0.34, r * 0.76);
   }
 
+  function drawBossUnit(ctx, unit, r, col, glow, t, pose) {
+    const recoil = pose ? pose.recoil : 0;
+    // Rotating outer shield ring
+    ctx.save();
+    ctx.rotate(t * 0.9);
+    ctx.strokeStyle = glow;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Swept armored boss wings
+    [-1, 1].forEach((side) => {
+      ctx.fillStyle = '#1b0b18';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.25, side * r * 0.65);
+      ctx.lineTo(-r * 0.45, side * r * 1.15);
+      ctx.lineTo(-r * 0.95, side * r * 0.72);
+      ctx.lineTo(-r * 0.65, side * r * 0.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Quad siege cannon array
+    ctx.fillStyle = '#273244';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.6;
+    [-0.58, -0.34, 0.34, 0.58].forEach((off) => {
+      ctx.fillRect(r * 0.32 - recoil, r * off - 3, r * 0.95, 6);
+    });
+
+    // Heavy octagonal boss core chassis
+    ctx.fillStyle = '#0e0714';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = Math.cos(a) * r * 0.92;
+      const py = Math.sin(a) * r * 0.92;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Phase-reactive boss core
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Command visor
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(r * 0.36, -r * 0.34, r * 0.26, r * 0.68);
+  }
+
   function classifyEnemy(unit) {
     if (unit.isBoss) return 'boss';
     const id = unit.id || '';
@@ -258,6 +326,7 @@ window.RobotSquad.EnemyRenderer = (() => {
     const col = hitFlash ? '#ffffff' : pal.primary;
     const glow = hitFlash ? '#ffffff' : pal.glow;
     const kind = classifyEnemy(unit);
+    if (kind === 'boss') return drawBossUnit(ctx, unit, r, col, glow, t, pose);
     if (kind === 'drone') return drawDrone(ctx, unit, r, col, glow, t);
     if (kind === 'scout') return drawScout(ctx, unit, r, col, glow);
     if (kind === 'sniper') return drawSniper(ctx, unit, r, col, glow, t);
@@ -277,6 +346,7 @@ window.RobotSquad.EnemyRenderer = (() => {
     drawBomber,
     drawTurret,
     drawHeavyMech,
+    drawBossUnit,
     drawEnemy
   };
 })();
