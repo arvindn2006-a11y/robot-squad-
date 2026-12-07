@@ -619,6 +619,8 @@ window.RobotSquad.RobotRenderer = (() => {
       drawDefenseUnit(ctx, unit, r, pose, pal, hitFlash);
     } else if (!unit.isEnemy && unit.id === 'commander') {
       drawSpecialistUnit(ctx, unit, r, pose, pal, hitFlash);
+    } else if (unit.isEnemy && window.RobotSquad.EnemyRenderer) {
+      window.RobotSquad.EnemyRenderer.drawEnemy(ctx, unit, pose, pal, hitFlash, timeSec);
     } else {
       drawSupportUnit(ctx, unit, r, pose, pal, hitFlash);
     }
