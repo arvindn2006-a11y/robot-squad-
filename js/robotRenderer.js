@@ -454,6 +454,58 @@ window.RobotSquad.RobotRenderer = (() => {
     ctx.restore();
   }
 
+  function drawSniperUnit(ctx, unit, r, pose, pal, hitFlash) {
+    const stroke = hitFlash ? '#ffffff' : pal.primary;
+    const glow = hitFlash ? '#ffffff' : pal.glow;
+
+    // Swept stealth cloak / dorsal fins
+    [-1, 1].forEach((side) => {
+      ctx.fillStyle = '#091914';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, side * r * 0.45);
+      ctx.lineTo(-r * 1.25, side * r * 0.88);
+      ctx.lineTo(-r * 0.72, side * r * 0.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Long precision railgun barrel + scope
+    ctx.save();
+    ctx.translate(-pose.recoil * 1.2, 0);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(r * 0.15, -2.5, r * 1.55, 5);
+    ctx.strokeRect(r * 0.15, -2.5, r * 1.55, 5);
+    ctx.fillStyle = glow;
+    ctx.fillRect(r * 0.85, -1.3, r * 0.8, 2.6);
+    ctx.strokeRect(r * 0.35, -6, 9, 3);
+    ctx.restore();
+
+    // Narrow aerodynamic recon torso
+    ctx.fillStyle = '#071411';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.95, 0);
+    ctx.lineTo(r * 0.15, -r * 0.62);
+    ctx.lineTo(-r * 0.78, -r * 0.36);
+    ctx.lineTo(-r * 0.78, r * 0.36);
+    ctx.lineTo(r * 0.15, r * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Monocle sniper optic
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(r * 0.38, 0, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   function drawSupportUnit(ctx, unit, r, pose, pal, hitFlash) {
     const stroke = hitFlash ? '#ffffff' : pal.primary;
     const glow = hitFlash ? '#ffffff' : pal.glow;
@@ -619,6 +671,8 @@ window.RobotSquad.RobotRenderer = (() => {
       drawDefenseUnit(ctx, unit, r, pose, pal, hitFlash);
     } else if (!unit.isEnemy && unit.id === 'commander') {
       drawSpecialistUnit(ctx, unit, r, pose, pal, hitFlash);
+    } else if (!unit.isEnemy && unit.id === 'sniper') {
+      drawSniperUnit(ctx, unit, r, pose, pal, hitFlash);
     } else if (unit.isEnemy && window.RobotSquad.EnemyRenderer) {
       window.RobotSquad.EnemyRenderer.drawEnemy(ctx, unit, pose, pal, hitFlash, timeSec);
     } else {
@@ -659,6 +713,7 @@ window.RobotSquad.RobotRenderer = (() => {
     drawAssaultUnit,
     drawDefenseUnit,
     drawSpecialistUnit,
+    drawSniperUnit,
     drawSupportUnit,
     drawRobot
   };
