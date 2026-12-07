@@ -773,6 +773,15 @@ window.RobotSquad.UI = (() => {
     if (am) am.value = Math.round(s.ambience * 100);
     if (muteBtn) muteBtn.textContent = `MUTE ALL: ${s.muted ? 'ON' : 'OFF'}`;
     if (touchBtn) touchBtn.textContent = `TOUCH CONTROLS: ${touchEnabled ? 'ON' : 'OFF'}`;
+    const sm = window.RobotSquad.SettingsManager;
+    if (sm) {
+      const shBtn = document.getElementById('btn-settings-shake');
+      const mmBtn = document.getElementById('btn-settings-minimap');
+      if (shBtn) shBtn.textContent = `SCREEN SHAKE: ${sm.get('screenShake') ? 'ON' : 'OFF'}`;
+      if (mmBtn) mmBtn.textContent = `MINIMAP: ${sm.get('showMinimap') ? 'ON' : 'OFF'}`;
+      const mmEl = document.getElementById('hud-minimap');
+      if (mmEl) mmEl.style.display = sm.get('showMinimap') ? 'block' : 'none';
+    }
   }
 
   // Wire menu & HUD buttons
@@ -823,6 +832,16 @@ window.RobotSquad.UI = (() => {
   document.getElementById('btn-settings-touch').addEventListener('click', () => {
     Audio.click();
     touchEnabled = !touchEnabled;
+    syncSettingsUI();
+  });
+  document.getElementById('btn-settings-shake').addEventListener('click', () => {
+    Audio.click();
+    if (window.RobotSquad.SettingsManager) window.RobotSquad.SettingsManager.toggle('screenShake');
+    syncSettingsUI();
+  });
+  document.getElementById('btn-settings-minimap').addEventListener('click', () => {
+    Audio.click();
+    if (window.RobotSquad.SettingsManager) window.RobotSquad.SettingsManager.toggle('showMinimap');
     syncSettingsUI();
   });
   document.getElementById('btn-endless').addEventListener('click', () => {
