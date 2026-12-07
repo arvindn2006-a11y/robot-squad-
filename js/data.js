@@ -989,6 +989,9 @@ window.RobotSquad.SaveManager = (() => {
       const raw = localStorage.getItem(KEY);
       if (!raw) return defaultData();
       const parsed = JSON.parse(raw);
+      if (window.RobotSquad && window.RobotSquad.SaveValidator) {
+        return window.RobotSquad.SaveValidator.migrateSave(parsed, defaultData());
+      }
       return Object.assign(defaultData(), parsed);
     } catch {
       return defaultData();
