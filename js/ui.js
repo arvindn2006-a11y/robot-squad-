@@ -11,9 +11,11 @@ window.RobotSquad.UI = (() => {
     multiplayer: document.getElementById('screen-multiplayer'),
     social: document.getElementById('screen-social'),
     howto: document.getElementById('screen-howto'),
+    settings: document.getElementById('screen-settings'),
     pause: document.getElementById('screen-pause'),
     result: document.getElementById('screen-result')
   };
+  let settingsReturnTarget = 'title';
 
   let garageBotId = 'commander';
   let garageTab = 'skins';
@@ -624,6 +626,8 @@ window.RobotSquad.UI = (() => {
     hideAllScreens();
     hud.classList.remove('hidden');
     if (touchEnabled) touchEl.classList.remove('hidden');
+    Audio.startMusic('combat');
+    Audio.startAmbience();
     Engine.startLevel(levelId, onLevelEnd);
   }
 
@@ -754,10 +758,71 @@ window.RobotSquad.UI = (() => {
     }
   }
 
+  function syncSettingsUI() {
+    const s = Audio.getSettings();
+    const m = document.getElementById('set-vol-master');
+    const mu = document.getElementById('set-vol-music');
+    const sx = document.getElementById('set-vol-sfx');
+    const am = document.getElementById('set-vol-ambience');
+    const muteBtn = document.getElementById('btn-settings-mute');
+    const touchBtn = document.getElementById('btn-settings-touch');
+    if (m) m.value = Math.round(s.master * 100);
+    if (mu) mu.value = Math.round(s.music * 100);
+    if (sx) sx.value = Math.round(s.sfx * 100);
+    if (am) am.value = Math.round(s.ambience * 100);
+    if (muteBtn) muteBtn.textContent = `MUTE ALL: ${s.muted ? 'ON' : 'OFF'}`;
+    if (touchBtn) touchBtn.textContent = `TOUCH CONTROLS: ${touchEnabled ? 'ON' : 'OFF'}`;
+  }
+
   // Wire menu & HUD buttons
   document.getElementById('btn-play').addEventListener('click', () => {
     Audio.click();
     launchLevel(SaveManager.get().unlockedLevel);
+  });
+  document.getElementById('btn-settings').addEventListener('click', () => {
+    Audio.click();
+    settingsReturnTarget = 'title';
+    syncSettingsUI();
+    showScreen('settings');
+  });
+  document.getElementById('btn-pause-settings').addEventListener('click', () => {
+    Audio.click();
+    settingsReturnTarget = 'pause';
+    syncSettingsUI();
+    showScreen('settings');
+  });
+  document.getElementById('btn-settings-back').addEventListener('click', () => {
+    Audio.click();
+    if (settingsReturnTarget === 'pause') {
+      hideAllScreens();
+      screens.pause.classList.remove('hidden');
+    } else {
+      showScreen('title');
+    }
+  });
+  [
+    ['set-vol-master', 'master'],
+    ['set-vol-music', 'music'],
+    ['set-vol-sfx', 'sfx'],
+    ['set-vol-ambience', 'ambience']
+  ].forEach(([id, ch]) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.addEventListener('input', () => {
+        Audio.setVolume(ch, Number(el.value) / 100);
+      });
+    }
+  });
+  document.getElementById('btn-settings-mute').addEventListener('click', () => {
+    const muted = Audio.toggleMute();
+    const muteHud = document.getElementById('btn-mute');
+    if (muteHud) muteHud.textContent = muted ? 'MUTED' : 'SFX';
+    syncSettingsUI();
+  });
+  document.getElementById('btn-settings-touch').addEventListener('click', () => {
+    Audio.click();
+    touchEnabled = !touchEnabled;
+    syncSettingsUI();
   });
   document.getElementById('btn-endless').addEventListener('click', () => {
     Audio.click();
