@@ -356,6 +356,296 @@ window.RobotSquad.RobotRenderer = (() => {
     ctx.restore();
   }
 
+  function drawSpecialistUnit(ctx, unit, r, pose, pal, hitFlash) {
+    const stroke = hitFlash ? '#ffffff' : pal.primary;
+    const glow = hitFlash ? '#ffffff' : pal.glow;
+
+    // Swept-back dorsal stabilizer fins
+    [-1, 1].forEach((side) => {
+      ctx.save();
+      ctx.fillStyle = '#0d1b2a';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.25, side * r * 0.48);
+      ctx.lineTo(-r * 1.15, side * r * 0.98);
+      ctx.lineTo(-r * 0.88, side * r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Energy conduit along fin
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.35, side * r * 0.50);
+      ctx.lineTo(-r * 0.98, side * r * 0.85);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Agile articulated shoulder joints
+    drawJoint(ctx, 0, -r * 0.68, r * 0.16, stroke);
+    drawJoint(ctx, 0, r * 0.68, r * 0.16, stroke);
+
+    // Precision pulse/rail carbine with holographic sight
+    ctx.save();
+    ctx.translate(-pose.recoil, 0);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(r * 0.15, -3.5, r * 1.25, 7, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing plasma conduit inside barrel
+    ctx.fillStyle = glow;
+    ctx.fillRect(r * 0.45, -1.5, r * 0.82, 3);
+
+    // Holographic sight fin
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(r * 0.42, -6.5, 6, 3);
+
+    if (pose.recoil > 1.2) {
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(r * 1.48, 0, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Sleek diamond/aerodynamic recon torso
+    ctx.fillStyle = '#0b1322';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.92, 0);
+    ctx.lineTo(r * 0.25, -r * 0.68);
+    ctx.lineTo(-r * 0.72, -r * 0.42);
+    ctx.lineTo(-r * 0.85, 0);
+    ctx.lineTo(-r * 0.72, r * 0.42);
+    ctx.lineTo(r * 0.25, r * 0.68);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Central plasma reactor
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.globalAlpha = pose.reactorPulse;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(-r * 0.14, 0, r * 0.20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Dual-optic tactical recon visor
+    ctx.save();
+    ctx.fillStyle = hitFlash ? '#ffffff' : glow;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 9;
+    ctx.beginPath();
+    ctx.roundRect(r * 0.26, -r * 0.34, r * 0.36, r * 0.24, 2);
+    ctx.roundRect(r * 0.26, r * 0.10, r * 0.36, r * 0.24, 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSupportUnit(ctx, unit, r, pose, pal, hitFlash) {
+    const stroke = hitFlash ? '#ffffff' : pal.primary;
+    const glow = hitFlash ? '#ffffff' : pal.glow;
+
+    // Shoulder pods
+    [-1, 1].forEach((side) => {
+      ctx.fillStyle = '#141e33';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.68, side * r * 0.62 - r * 0.18, r * 1.15, r * 0.36, 4);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Weapon by type
+    ctx.save();
+    ctx.translate(-pose.recoil, 0);
+    ctx.fillStyle = '#273244';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+    if (unit.weaponType === 'cannon') {
+      ctx.fillRect(r * 0.25, -r * 0.58, r * 1.0, 5.5);
+      ctx.fillRect(r * 0.25, r * 0.58 - 5.5, r * 1.0, 5.5);
+    } else if (unit.weaponType === 'rail') {
+      ctx.fillRect(r * 0.2, -2.5, r * 1.48, 5);
+      ctx.fillStyle = glow;
+      ctx.fillRect(r * 0.85, -1.5, r * 0.78, 3);
+    } else {
+      ctx.fillRect(r * 0.28, -3.5, r * 0.95, 7);
+    }
+    ctx.restore();
+
+    // Armored octagon torso
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = Math.cos(a) * r * 0.82;
+      const py = Math.sin(a) * r * 0.82;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Medic cross or visor
+    ctx.save();
+    ctx.fillStyle = hitFlash ? '#ffffff' : glow;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.roundRect(r * 0.16, -r * 0.34, r * 0.38, r * 0.68, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawAnimationEffects(ctx, unit, r, animState, t, pal) {
+    if (animState === 'damage') {
+      ctx.save();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 1.8;
+      for (let i = 0; i < 3; i++) {
+        const a = t * 25 + i * 2.1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r * 0.6, Math.sin(a) * r * 0.6);
+        ctx.lineTo(Math.cos(a + 0.3) * r * 1.25, Math.sin(a + 0.3) * r * 1.25);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (animState === 'victory') {
+      ctx.save();
+      ctx.strokeStyle = pal.glow;
+      ctx.globalAlpha = 0.55 + 0.3 * Math.sin(t * 7);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 10 + Math.sin(t * 6) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (animState === 'defeat') {
+      ctx.save();
+      ctx.strokeStyle = '#ff4d6d';
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.4, -r * 0.4);
+      ctx.lineTo(r * 0.4, r * 0.4);
+      ctx.moveTo(r * 0.4, -r * 0.4);
+      ctx.lineTo(-r * 0.4, r * 0.4);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawRobot(ctx, unit, isPlayerControlled, timeSec = performance.now() * 0.001) {
+    const pal = getPalette(unit);
+    const animState = resolveAnimState(unit, timeSec);
+    const pose = computeAnimPose(animState, timeSec, unit);
+    const r = unit.radius || 17;
+    const hitFlash = unit.hitFlash > 0;
+
+    ctx.save();
+    ctx.globalAlpha = pose.alpha;
+    ctx.translate(unit.x, unit.y + pose.bobY);
+
+    // Dynamic ground contact shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.42 - pose.bobY * 0.5, r * 0.95, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Active selection ring
+    if (isPlayerControlled) {
+      ctx.save();
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shield dome effect (squad Shield Bot or shielded Boss)
+    if (unit.shieldTimer > 0 || unit.shielded) {
+      ctx.save();
+      ctx.strokeStyle = unit.shielded ? 'rgba(255, 42, 85, 0.92)' : 'rgba(56, 189, 248, 0.9)';
+      ctx.fillStyle = unit.shielded ? 'rgba(255, 42, 85, 0.14)' : 'rgba(56, 189, 248, 0.16)';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Boss Phase 3/4 Rage Aura
+    if (unit.isBoss && unit.phase >= 3) {
+      ctx.save();
+      ctx.strokeStyle = unit.phase === 4 ? 'rgba(255, 209, 102, 0.85)' : 'rgba(255, 0, 68, 0.65)';
+      ctx.lineWidth = unit.phase === 4 ? 4 : 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + (unit.phase === 4 ? 26 : 20), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.rotate((unit.angle || 0) + pose.stagger + pose.lean * 0.25);
+    ctx.scale(pose.scale, pose.scale);
+
+    drawThrusterPlume(ctx, r, animState, pal);
+    drawArticulatedLegs(ctx, r, pose, pal, hitFlash);
+
+    if (!unit.isEnemy && unit.id === 'assault') {
+      drawAssaultUnit(ctx, unit, r, pose, pal, hitFlash);
+    } else if (!unit.isEnemy && unit.id === 'shield') {
+      drawDefenseUnit(ctx, unit, r, pose, pal, hitFlash);
+    } else if (!unit.isEnemy && unit.id === 'commander') {
+      drawSpecialistUnit(ctx, unit, r, pose, pal, hitFlash);
+    } else {
+      drawSupportUnit(ctx, unit, r, pose, pal, hitFlash);
+    }
+
+    // Destructible Boss Armor Plates & Critical Weak Point
+    if (unit.isBoss && unit.armorPlates > 0) {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5, -0.9, 0.9);
+      ctx.stroke();
+      if (unit.armorPlates > 1) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 5, Math.PI - 0.9, Math.PI + 0.9);
+        ctx.stroke();
+      }
+    } else if (unit.isBoss && unit.weakPointExposed) {
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawAnimationEffects(ctx, unit, r, animState, timeSec, pal);
+    ctx.restore();
+  }
+
   return {
     SKIN_PALETTES,
     getPalette,
@@ -365,6 +655,9 @@ window.RobotSquad.RobotRenderer = (() => {
     drawArticulatedLegs,
     drawThrusterPlume,
     drawAssaultUnit,
-    drawDefenseUnit
+    drawDefenseUnit,
+    drawSpecialistUnit,
+    drawSupportUnit,
+    drawRobot
   };
 })();
