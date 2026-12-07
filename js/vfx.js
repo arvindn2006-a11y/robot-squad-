@@ -100,6 +100,62 @@ window.RobotSquad.VFX = (() => {
     }
   }
 
+  function renderWorld(ctx) {
+    // Laser beams
+    for (let i = 0; i < beams.length; i++) {
+      const b = beams[i];
+      const alpha = Math.max(0, b.life / b.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.width * alpha + 1;
+      ctx.shadowColor = b.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shockwaves
+    for (let i = 0; i < shockwaves.length; i++) {
+      const s = shockwaves[i];
+      const p = 1 - s.life / s.maxLife;
+      const rad = s.r + (s.maxR - s.r) * p;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - p);
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = Math.max(1, s.width * (1 - p));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Sparks & particles
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (0.5 + 0.5 * alpha), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function renderOverlay(ctx, w, h) {
+    if (screenFlash.alpha <= 0.005) return;
+    ctx.save();
+    ctx.globalAlpha = screenFlash.alpha;
+    ctx.fillStyle = screenFlash.color;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
   function getCounts() {
     return { particles: particles.length, shockwaves: shockwaves.length, beams: beams.length };
   }
@@ -113,6 +169,8 @@ window.RobotSquad.VFX = (() => {
     spawnLaserBeam,
     triggerFlash,
     update,
+    renderWorld,
+    renderOverlay,
     getCounts
   };
 })();
