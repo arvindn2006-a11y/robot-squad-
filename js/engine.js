@@ -121,6 +121,9 @@ window.RobotSquad.Engine = (() => {
   }
 
   function explode(x, y, color = '#ff2a55', count = 16, speed = 190) {
+    if (window.RobotSquad.VFX) {
+      window.RobotSquad.VFX.spawnExplosion(x, y, color, Math.min(14, count), count > 30 ? 115 : 52);
+    }
     for (let i = 0; i < count; i++) {
       addParticle(x, y, color, speed, 0.35 + Math.random() * 0.25, 2.5 + Math.random() * 3);
     }
@@ -216,6 +219,7 @@ window.RobotSquad.Engine = (() => {
     projectiles = [];
     pickups = [];
     particles = [];
+    if (window.RobotSquad.VFX) window.RobotSquad.VFX.clear();
     floatTexts = [];
     structures = [];
     movingLasers = [];
@@ -2204,6 +2208,9 @@ window.RobotSquad.Engine = (() => {
     unit.attackAnimTimer = 0.16;
     const muzzleX = unit.x + Math.cos(angle) * (unit.radius + 8);
     const muzzleY = unit.y + Math.sin(angle) * (unit.radius + 8);
+    if (window.RobotSquad.VFX && !unit.isEnemy) {
+      window.RobotSquad.VFX.spawnMuzzleFlash(muzzleX, muzzleY, angle, unit.color || '#00f0ff');
+    }
 
     const dmgWithCrit = (unit.critChance && Math.random() < unit.critChance) ? Math.round(unit.damage * 1.75) : unit.damage;
     if (unit.weaponType === 'scatter') {
@@ -2512,6 +2519,7 @@ window.RobotSquad.Engine = (() => {
 
   function update(dt) {
     elapsed += dt;
+    if (window.RobotSquad.VFX) window.RobotSquad.VFX.update(dt);
     ultimateCd = Math.max(0, ultimateCd - dt);
     if (comboTimer > 0) {
       comboTimer -= dt;
@@ -6322,6 +6330,7 @@ window.RobotSquad.Engine = (() => {
     });
 
     // Particles
+    if (window.RobotSquad.VFX) window.RobotSquad.VFX.renderWorld(ctx);
     particles.forEach((pt) => {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       ctx.fillStyle = pt.color;
@@ -6342,6 +6351,7 @@ window.RobotSquad.Engine = (() => {
     ctx.globalAlpha = 1;
 
     ctx.restore();
+    if (window.RobotSquad.VFX) window.RobotSquad.VFX.renderOverlay(ctx, canvas.width, canvas.height);
 
     // Level 8 Red Emergency Lighting during self-destruct
     if (currentLevel && currentLevel.type === 'hqInfiltration' && escapeActive && state === 'playing') {
