@@ -17,7 +17,9 @@ window.RobotSquad.UI = (() => {
 
   let garageBotId = 'commander';
   let garageTab = 'skins';
+  let garageAnimMode = 'walk';
   let garageRaf = null;
+  let resultRaf = null;
 
   const hud = document.getElementById('hud');
   const touchEl = document.getElementById('touch-controls');
@@ -39,6 +41,7 @@ window.RobotSquad.UI = (() => {
     hud.classList.add('hidden');
     touchEl.classList.add('hidden');
     if (garageRaf) { cancelAnimationFrame(garageRaf); garageRaf = null; }
+    if (resultRaf) { cancelAnimationFrame(resultRaf); resultRaf = null; }
     if (screens[name]) screens[name].classList.remove('hidden');
     if (name === 'title') renderTitleStats();
     if (name === 'levels') renderLevels();
@@ -382,20 +385,34 @@ window.RobotSquad.UI = (() => {
       ...stats,
       x: 110,
       y: 110,
-      vx: 60,
+      vx: garageAnimMode === 'walk' ? 60 : garageAnimMode === 'run' ? 200 : 0,
       vy: 0,
-      hp: stats.maxHp,
+      hp: garageAnimMode === 'defeat' ? 0 : stats.maxHp,
+      dead: garageAnimMode === 'defeat',
+      forcedAnim: garageAnimMode,
+      attackAnimTimer: garageAnimMode === 'attack' ? 0.14 : 0,
       radius: bot.radius * 1.45,
       skin: save.activeSkin,
       neonColorHex: neonObj ? neonObj.hex : null,
       shieldTimer: 0,
-      hitFlash: 0,
+      hitFlash: garageAnimMode === 'damage' ? 0.1 : 0,
       isEnemy: false
     };
+    document.querySelectorAll('#garage-anim-bar [data-anim]').forEach((abtn) => {
+      abtn.classList.toggle('active', abtn.getAttribute('data-anim') === garageAnimMode);
+      abtn.onclick = () => {
+        Audio.click();
+        garageAnimMode = abtn.getAttribute('data-anim');
+        renderGarage();
+      };
+    });
     const drawLoop = () => {
       if (screens.garage.classList.contains('hidden')) return;
       pCtx.clearRect(0, 0, 220, 220);
-      previewUnit.angle = performance.now() * 0.0014;
+      previewUnit.angle = garageAnimMode === 'defeat' ? 0.4 : performance.now() * 0.0014;
+      if (garageAnimMode === 'attack') {
+        previewUnit.attackAnimTimer = ((performance.now() * 0.002) % 0.18);
+      }
       Entities.drawRobotSprite(pCtx, previewUnit, true);
       garageRaf = requestAnimationFrame(drawLoop);
     };
@@ -421,11 +438,16 @@ window.RobotSquad.UI = (() => {
       const card = document.createElement('div');
       card.className = `bot-card ${deployed ? 'deployed' : ''}`;
       card.innerHTML = `
-        <div class="bot-head">
-          <span class="bot-title" style="color:${bot.color}">${bot.name}</span>
-          <span class="bot-tag">${deployed ? 'DEPLOYED' : unlocked ? 'READY' : 'LOCKED'}</span>
+        <div class="bot-head" style="display:flex;align-items:center;gap:10px;">
+          <canvas class="hangar-bot-canvas" width="64" height="64" style="flex-shrink:0;background:rgba(4,10,24,0.75);border:1px solid rgba(255,255,255,0.12);border-radius:10px;"></canvas>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span class="bot-title" style="color:${bot.color}">${bot.name}</span>
+              <span class="bot-tag">${deployed ? 'DEPLOYED' : unlocked ? 'READY' : 'LOCKED'}</span>
+            </div>
+            <div style="font-size:12px;color:#8ba0c2;margin-top:2px;">${bot.role} — ${bot.specialDesc}</div>
+          </div>
         </div>
-        <div style="font-size:12px;color:#8ba0c2">${bot.role} — ${bot.specialDesc}</div>
         <div class="bot-stats">
           <span>HP: <strong>${stats.maxHp}</strong> (Lv.${upg.hp + 1})</span>
           <span>DMG: <strong>${stats.damage}</strong> (Lv.${upg.dmg + 1})</span>
@@ -434,6 +456,26 @@ window.RobotSquad.UI = (() => {
         </div>
         <div class="bot-actions"></div>
       `;
+
+      const hCanvas = card.querySelector('.hangar-bot-canvas');
+      if (hCanvas) {
+        const hCtx = hCanvas.getContext('2d');
+        const neonObj = CUSTOMIZATION.neonColors.find((c) => c.id === save.activeColor);
+        Entities.drawRobotSprite(hCtx, {
+          ...stats,
+          x: 32,
+          y: 32,
+          vx: 0,
+          vy: 0,
+          angle: -0.35,
+          hp: stats.maxHp,
+          radius: bot.radius * 0.95,
+          skin: save.activeSkin,
+          neonColorHex: neonObj ? neonObj.hex : null,
+          forcedAnim: deployed ? 'victory' : 'idle',
+          isEnemy: false
+        }, deployed);
+      }
 
       const actions = card.querySelector('.bot-actions');
       if (!unlocked) {
@@ -632,6 +674,40 @@ window.RobotSquad.UI = (() => {
       titleEl.className = 'neon-red';
       starsEl.textContent = '☆☆☆';
       nextBtn.classList.add('hidden');
+    }
+
+    // Render Victory / Defeat animated squad showcase
+    const resCanvas = document.getElementById('result-squad-canvas');
+    if (resCanvas) {
+      const rCtx = resCanvas.getContext('2d');
+      const deployed = (save.deployedBots && save.deployedBots.length) ? save.deployedBots.slice(0, 4) : ['commander', 'assault', 'shield'];
+      const neonObj = CUSTOMIZATION.neonColors.find((c) => c.id === save.activeColor);
+      if (resultRaf) cancelAnimationFrame(resultRaf);
+      const drawResultSquad = () => {
+        if (screens.result.classList.contains('hidden')) return;
+        rCtx.clearRect(0, 0, resCanvas.width, resCanvas.height);
+        const spacing = resCanvas.width / (deployed.length + 1);
+        deployed.forEach((botId, i) => {
+          const stats = SaveManager.getBotStats(botId);
+          Entities.drawRobotSprite(rCtx, {
+            ...stats,
+            x: spacing * (i + 1),
+            y: 44,
+            vx: 0,
+            vy: 0,
+            angle: res.victory ? -Math.PI / 2 : 0.4,
+            hp: res.victory ? stats.maxHp : 0,
+            dead: !res.victory,
+            forcedAnim: res.victory ? 'victory' : 'defeat',
+            radius: stats.radius * 1.15,
+            skin: save.activeSkin,
+            neonColorHex: neonObj ? neonObj.hex : null,
+            isEnemy: false
+          }, res.victory);
+        });
+        resultRaf = requestAnimationFrame(drawResultSquad);
+      };
+      drawResultSquad();
     }
 
     const mins = String(Math.floor(res.time / 60)).padStart(2, '0');
