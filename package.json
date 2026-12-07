@@ -4,7 +4,9 @@
   "description": "ROBOT SQUAD (G0079) - 50-Level Action Game + Authoritative PvP Arena Server",
   "main": "server/server.js",
   "scripts": {
-    "start": "node server/server.js"
+    "start": "node server/server.js",
+    "test": "node --test tests/*.test.js",
+    "build": "node scripts/build.js"
   },
   "engines": {
     "node": ">=18.0.0"
