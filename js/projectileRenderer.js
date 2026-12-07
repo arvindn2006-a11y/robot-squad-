@@ -99,9 +99,54 @@ window.RobotSquad.ProjectileRenderer = (() => {
     ctx.restore();
   }
 
+  function drawMissile(ctx, p, color) {
+    const angle = Math.atan2(p.vy || 0, p.vx || 1);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    // Thruster flame
+    ctx.fillStyle = '#fb923c';
+    ctx.beginPath();
+    ctx.moveTo(-6, -3);
+    ctx.lineTo(-14 - Math.random() * 4, 0);
+    ctx.lineTo(-6, 3);
+    ctx.closePath();
+    ctx.fill();
+    // Missile body
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-6, -3.5);
+    ctx.lineTo(-6, 3.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawEnemyBolt(ctx, p, color) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius || 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffe4e6';
+    ctx.beginPath();
+    ctx.arc(0, 0, (p.radius || 4.5) * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawProjectile(ctx, p) {
     if (!ctx || !p) return;
     const color = p.color || (p.fromEnemy ? '#ff2a55' : '#00f0ff');
+    if (p.homing || p.kind === 'missile') return drawMissile(ctx, p, color);
+    if (p.fromEnemy) return drawEnemyBolt(ctx, p, color);
     if (p.kind === 'rapid') return drawRapidTracer(ctx, p, color);
     if (p.kind === 'scatter') return drawScatterShard(ctx, p, color);
     if (p.kind === 'rail') return drawRailBeam(ctx, p, color);
@@ -115,6 +160,8 @@ window.RobotSquad.ProjectileRenderer = (() => {
     drawScatterShard,
     drawRailBeam,
     drawCannonShell,
+    drawMissile,
+    drawEnemyBolt,
     drawProjectile
   };
 })();
