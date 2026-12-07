@@ -506,6 +506,48 @@ window.RobotSquad.RobotRenderer = (() => {
     ctx.fill();
   }
 
+  function drawMedicUnit(ctx, unit, r, pose, pal, hitFlash) {
+    const stroke = hitFlash ? '#ffffff' : pal.primary;
+    const glow = hitFlash ? '#ffffff' : pal.glow;
+
+    // Floating nano-repair halo
+    ctx.save();
+    ctx.strokeStyle = glow;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.8;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Nano-beam projector
+    ctx.save();
+    ctx.translate(-pose.recoil, 0);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(r * 0.22, -4, r * 0.95, 8);
+    ctx.strokeRect(r * 0.22, -4, r * 0.95, 8);
+    ctx.fillStyle = glow;
+    ctx.fillRect(r * 0.9, -2.5, r * 0.28, 5);
+    ctx.restore();
+
+    // Smooth rounded medic chassis
+    ctx.fillStyle = '#071a15';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing repair cross emblem
+    ctx.fillStyle = glow;
+    ctx.fillRect(-r * 0.28, -r * 0.09, r * 0.56, r * 0.18);
+    ctx.fillRect(-r * 0.09, -r * 0.28, r * 0.18, r * 0.56);
+  }
+
   function drawSupportUnit(ctx, unit, r, pose, pal, hitFlash) {
     const stroke = hitFlash ? '#ffffff' : pal.primary;
     const glow = hitFlash ? '#ffffff' : pal.glow;
@@ -673,6 +715,8 @@ window.RobotSquad.RobotRenderer = (() => {
       drawSpecialistUnit(ctx, unit, r, pose, pal, hitFlash);
     } else if (!unit.isEnemy && unit.id === 'sniper') {
       drawSniperUnit(ctx, unit, r, pose, pal, hitFlash);
+    } else if (!unit.isEnemy && unit.id === 'medic') {
+      drawMedicUnit(ctx, unit, r, pose, pal, hitFlash);
     } else if (unit.isEnemy && window.RobotSquad.EnemyRenderer) {
       window.RobotSquad.EnemyRenderer.drawEnemy(ctx, unit, pose, pal, hitFlash, timeSec);
     } else {
@@ -714,6 +758,7 @@ window.RobotSquad.RobotRenderer = (() => {
     drawDefenseUnit,
     drawSpecialistUnit,
     drawSniperUnit,
+    drawMedicUnit,
     drawSupportUnit,
     drawRobot
   };
