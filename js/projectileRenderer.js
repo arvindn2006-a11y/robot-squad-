@@ -21,14 +21,56 @@ window.RobotSquad.ProjectileRenderer = (() => {
     ctx.restore();
   }
 
+  function drawRapidTracer(ctx, p, color) {
+    const angle = Math.atan2(p.vy || 0, p.vx || 1);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(6, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#fff7ed';
+    ctx.beginPath();
+    ctx.arc(5, 0, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawScatterShard(ctx, p, color) {
+    const angle = Math.atan2(p.vy || 0, p.vx || 1);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(-4, -4);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   function drawProjectile(ctx, p) {
     if (!ctx || !p) return;
     const color = p.color || (p.fromEnemy ? '#ff2a55' : '#00f0ff');
+    if (p.kind === 'rapid') return drawRapidTracer(ctx, p, color);
+    if (p.kind === 'scatter') return drawScatterShard(ctx, p, color);
     drawPulseBolt(ctx, p, color);
   }
 
   return {
     drawPulseBolt,
+    drawRapidTracer,
+    drawScatterShard,
     drawProjectile
   };
 })();
