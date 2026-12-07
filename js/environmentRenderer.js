@@ -116,10 +116,62 @@ window.RobotSquad.EnvironmentRenderer = (() => {
     ctx.restore();
   }
 
+  function drawTerminal(ctx, term, t = 0) {
+    if (!term) return;
+    const hacked = !!term.hacked;
+    const col = hacked ? '#00ff9d' : '#00f0ff';
+    ctx.save();
+    ctx.translate(term.x, term.y);
+    ctx.fillStyle = '#0c182e';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-16, -16, 32, 32, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Progress arc when hacking
+    if (!hacked && term.progress > 0) {
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, term.progress));
+      ctx.stroke();
+    } else if (!hacked) {
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t * 4);
+      ctx.fillStyle = col;
+      ctx.fillRect(-8, -3, 16, 6);
+    }
+    ctx.restore();
+  }
+
+  function drawPrisonCage(ctx, cage, t = 0) {
+    if (!cage) return;
+    const rescued = !!cage.rescued;
+    const col = rescued ? '#00ff9d' : '#f59e0b';
+    ctx.save();
+    ctx.translate(cage.x, cage.y);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(-22, -22, 44, 44);
+    if (!rescued) {
+      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 6);
+      for (let x = -12; x <= 12; x += 8) {
+        ctx.beginPath();
+        ctx.moveTo(x, -20);
+        ctx.lineTo(x, 20);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   return {
     drawCyberFloor,
     drawCoverBlock,
     drawEnergyCore,
-    drawRepairStation
+    drawRepairStation,
+    drawTerminal,
+    drawPrisonCage
   };
 })();
