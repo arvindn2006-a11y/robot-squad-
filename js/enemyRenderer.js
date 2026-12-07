@@ -48,6 +48,58 @@ window.RobotSquad.EnemyRenderer = (() => {
     ctx.fill();
   }
 
+  function drawScout(ctx, unit, r, col, glow) {
+    // Swept razor wings
+    ctx.fillStyle = '#181024';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.05, 0);
+    ctx.lineTo(-r * 0.55, -r * 0.92);
+    ctx.lineTo(-r * 0.28, 0);
+    ctx.lineTo(-r * 0.55, r * 0.92);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Forward plasma fang visor
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.72, 0);
+    ctx.lineTo(r * 0.12, -r * 0.28);
+    ctx.lineTo(r * 0.12, r * 0.28);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawTrooper(ctx, unit, r, col, glow, pose) {
+    const recoil = pose ? pose.recoil : 0;
+    // Shoulder plates
+    [-1, 1].forEach((side) => {
+      ctx.fillStyle = '#1b1426';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.52, side * r * 0.62 - r * 0.18, r * 0.95, r * 0.36, 3);
+      ctx.fill();
+      ctx.stroke();
+    });
+    // Rifle
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(r * 0.2 - recoil, -3, r * 0.9, 6);
+    // Torso
+    ctx.fillStyle = '#110d1c';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Visor
+    ctx.fillStyle = glow;
+    ctx.fillRect(r * 0.22, -r * 0.32, r * 0.32, r * 0.64);
+  }
+
   function classifyEnemy(unit) {
     if (unit.isBoss) return 'boss';
     const id = unit.id || '';
@@ -66,13 +118,16 @@ window.RobotSquad.EnemyRenderer = (() => {
     const glow = hitFlash ? '#ffffff' : pal.glow;
     const kind = classifyEnemy(unit);
     if (kind === 'drone') return drawDrone(ctx, unit, r, col, glow, t);
-    // Fallback to drone until remaining archetypes are added
-    return drawDrone(ctx, unit, r, col, glow, t);
+    if (kind === 'scout') return drawScout(ctx, unit, r, col, glow);
+    if (kind === 'trooper') return drawTrooper(ctx, unit, r, col, glow, pose);
+    return drawTrooper(ctx, unit, r, col, glow, pose);
   }
 
   return {
     classifyEnemy,
     drawDrone,
+    drawScout,
+    drawTrooper,
     drawEnemy
   };
 })();
