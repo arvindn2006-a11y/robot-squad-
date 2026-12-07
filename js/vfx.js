@@ -60,6 +60,19 @@ window.RobotSquad.VFX = (() => {
     }
   }
 
+  function spawnShockwave(x, y, maxR = 90, color = '#00f0ff', life = 0.42, width = 3) {
+    shockwaves.push({ x, y, r: 8, maxR, color, life, maxLife: life, width });
+  }
+
+  function spawnLaserBeam(x1, y1, x2, y2, color = '#00f0ff', width = 4, life = 0.16) {
+    beams.push({ x1, y1, x2, y2, color, width, life, maxLife: life });
+  }
+
+  function triggerFlash(color = '#ffffff', alpha = 0.25) {
+    screenFlash.color = color;
+    screenFlash.alpha = Math.min(0.65, Math.max(screenFlash.alpha, alpha));
+  }
+
   function update(dt) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -96,6 +109,9 @@ window.RobotSquad.VFX = (() => {
     spawnSpark,
     spawnExplosion,
     spawnMuzzleFlash,
+    spawnShockwave,
+    spawnLaserBeam,
+    triggerFlash,
     update,
     getCounts
   };
