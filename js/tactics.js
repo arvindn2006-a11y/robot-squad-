@@ -52,9 +52,52 @@ window.RobotSquad.Tactics = (() => {
     };
   }
 
+  function pickPriorityTarget(unit, enemies, core = null) {
+    if (!enemies || !enemies.length) return null;
+    let best = null;
+    let bestScore = -Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (!e || e.hp <= 0 || e.stealthed) continue;
+      const dist = Math.hypot(e.x - unit.x, e.y - unit.y);
+      let score = 1000 - dist;
+      if (e.isBoss) score += 220;
+      if (e.hp / e.maxHp < 0.35) score += 140;
+      if (core) {
+        const coreDist = Math.hypot(e.x - core.x, e.y - core.y);
+        if (coreDist < 260) score += (260 - coreDist) * 1.4;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  function computeSeparation(unit, peers, minDist = 42) {
+    let sx = 0;
+    let sy = 0;
+    for (let i = 0; i < peers.length; i++) {
+      const p = peers[i];
+      if (!p || p === unit || p.dead) continue;
+      const dx = unit.x - p.x;
+      const dy = unit.y - p.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.001 && d < minDist) {
+        const push = (minDist - d) / minDist;
+        sx += (dx / d) * push;
+        sy += (dy / d) * push;
+      }
+    }
+    return { x: sx, y: sy };
+  }
+
   return {
     FORMATIONS,
     cycleFormation,
-    getFormationSlot
+    getFormationSlot,
+    pickPriorityTarget,
+    computeSeparation
   };
 })();
