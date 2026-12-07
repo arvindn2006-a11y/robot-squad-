@@ -9,6 +9,7 @@ function loadAudio() {
   const store = {};
   const sandbox = {
     window: {},
+    setTimeout: () => {},
     localStorage: {
       getItem: (k) => store[k] || null,
       setItem: (k, v) => { store[k] = String(v); }
@@ -32,4 +33,19 @@ test('Audio supports independent volume channels and mute toggle', () => {
   assert.equal(audio.toggleMute(), true);
   assert.equal(audio.isMuted(), true);
   assert.equal(audio.toggleMute(), false);
+});
+
+test('Audio exposes all combat, tactical, and UI sound methods', () => {
+  const audio = loadAudio();
+  const expected = [
+    'step', 'hover', 'dash', 'ult', 'turretFire', 'shieldBlock',
+    'critHit', 'levelStart', 'waveClear', 'objectiveComplete',
+    'laser', 'railgun', 'cannon', 'shotgun', 'heal', 'shield',
+    'explosion', 'pickup', 'switchBot', 'hit', 'bossAlert',
+    'victory', 'defeat', 'click'
+  ];
+  expected.forEach((fn) => {
+    assert.equal(typeof audio[fn], 'function');
+    audio[fn]();
+  });
 });
