@@ -853,6 +853,30 @@ window.RobotSquad.UI = (() => {
     if (window.RobotSquad.SettingsManager) window.RobotSquad.SettingsManager.toggle('showMinimap');
     syncSettingsUI();
   });
+  document.getElementById('btn-settings-export').addEventListener('click', () => {
+    Audio.click();
+    const sv = window.RobotSquad.SaveValidator;
+    const json = sv ? sv.exportSaveJson(SaveManager.get()) : JSON.stringify(SaveManager.get());
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(json).catch(() => {});
+    }
+    const btn = document.getElementById('btn-settings-export');
+    if (btn) {
+      btn.textContent = 'COPIED TO CLIPBOARD';
+      setTimeout(() => { btn.textContent = 'EXPORT SAVE'; }, 1800);
+    }
+  });
+  document.getElementById('btn-settings-import').addEventListener('click', () => {
+    Audio.click();
+    const raw = window.prompt('Paste exported Robot Squad save JSON:');
+    if (!raw || !window.RobotSquad.SaveValidator) return;
+    const migrated = window.RobotSquad.SaveValidator.importSaveJson(raw, SaveManager.get());
+    if (migrated) {
+      Object.assign(SaveManager.get(), migrated);
+      SaveManager.save();
+      renderTitleStats();
+    }
+  });
   document.getElementById('btn-endless').addEventListener('click', () => {
     Audio.click();
     hideAllScreens();
