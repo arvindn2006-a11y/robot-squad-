@@ -26,7 +26,36 @@ window.RobotSquad.CombatMath = (() => {
     };
   }
 
+  function circleIntersectsRect(cx, cy, r, rect) {
+    const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  function computeStarRating({ aliveRatio = 1, coreHpRatio = 1, elapsedSec = 60, parSec = 140 }) {
+    let stars = 1;
+    if (aliveRatio >= 0.66 && coreHpRatio >= 0.4) stars++;
+    if (aliveRatio >= 1 && coreHpRatio >= 0.75 && elapsedSec <= parSec) stars++;
+    return Math.max(1, Math.min(3, stars));
+  }
+
+  function computeRewards(levelCfg, stars, runCoins = 0, runMats = 0, ngPlus = false) {
+    const starMult = stars === 3 ? 1.25 : stars === 2 ? 1.1 : 1.0;
+    const ngMult = ngPlus ? 1.4 : 1.0;
+    const baseCoins = (levelCfg && levelCfg.rewardCoins) || 50;
+    const baseMats = (levelCfg && levelCfg.rewardMats) || 2;
+    return {
+      coins: Math.round((baseCoins * starMult + runCoins) * ngMult),
+      mats: Math.round((baseMats + runMats) * ngMult)
+    };
+  }
+
   return {
-    computeDamage
+    computeDamage,
+    circleIntersectsRect,
+    computeStarRating,
+    computeRewards
   };
 })();
