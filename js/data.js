@@ -969,8 +969,8 @@ window.RobotSquad.SaveManager = (() => {
       stars: {},
       coins: 50,
       materials: 2,
-      unlockedBots: ['commander', 'assault'],
-      deployedBots: ['commander', 'assault'],
+      unlockedBots: ['commander', 'assault', 'shield'],
+      deployedBots: ['commander', 'assault', 'shield'],
       upgrades: {
         commander: { dmg: 0, hp: 0, spd: 0, eng: 0 },
         assault: { dmg: 0, hp: 0, spd: 0, eng: 0 },
