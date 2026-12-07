@@ -71,12 +71,16 @@ window.RobotSquad.HudManager = (() => {
     });
   }
 
-  function updateTelemetry(formationMode, combo) {
+  function updateTelemetry(formationMode, combo, squad) {
     const pill = document.getElementById('hud-tactical-pill');
     if (!pill) return;
     const formStr = String(formationMode || 'circle').toUpperCase();
-    const comboStr = combo > 1 ? ` • COMBO x${combo}` : '';
-    pill.textContent = `FORM: ${formStr}${comboStr}`;
+    const comboStr = combo > 1 ? ` • x${combo}` : '';
+    const syn = (squad && window.RobotSquad.SquadSynergy)
+      ? window.RobotSquad.SquadSynergy.evaluateSynergy(squad)
+      : null;
+    const synStr = syn && syn.fullTrio ? ' • TRIO' : '';
+    pill.textContent = `FORM: ${formStr}${comboStr}${synStr}`;
   }
 
   return {
