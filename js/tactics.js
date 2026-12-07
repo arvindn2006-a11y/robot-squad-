@@ -93,11 +93,37 @@ window.RobotSquad.Tactics = (() => {
     return { x: sx, y: sy };
   }
 
+  function shouldUseSupportAbility(unit, squad, enemies, core = null) {
+    if (!unit || unit.dead || unit.specialCd > 0 || unit.energy < (unit.specialCost || 35)) {
+      return false;
+    }
+    const nearbyEnemies = (enemies || []).filter((e) => !e.dead && e.hp > 0 && Math.hypot(e.x - unit.x, e.y - unit.y) < 360);
+    if (!nearbyEnemies.length) return false;
+
+    if (unit.id === 'shield') {
+      const hurtAlly = (squad || []).some((u) => !u.dead && u.hp / u.maxHp < 0.72);
+      return hurtAlly || nearbyEnemies.length >= 3;
+    }
+    if (unit.id === 'medic') {
+      const hurtAlly = (squad || []).some((u) => !u.dead && u.hp / u.maxHp < 0.75);
+      const hurtCore = core && core.hp / core.maxHp < 0.7;
+      return hurtAlly || hurtCore;
+    }
+    if (unit.id === 'commander') {
+      return nearbyEnemies.length >= 2 || nearbyEnemies.some((e) => e.isBoss);
+    }
+    if (unit.id === 'assault') {
+      return nearbyEnemies.length >= 2 || nearbyEnemies.some((e) => e.isBoss);
+    }
+    return nearbyEnemies.length >= 3;
+  }
+
   return {
     FORMATIONS,
     cycleFormation,
     getFormationSlot,
     pickPriorityTarget,
-    computeSeparation
+    computeSeparation,
+    shouldUseSupportAbility
   };
 })();
