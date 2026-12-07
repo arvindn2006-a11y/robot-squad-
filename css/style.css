@@ -1170,3 +1170,13 @@ html, body {
     height: 82px;
   }
 }
+
+@keyframes uiPulseGlow {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.06); box-shadow: 0 0 18px rgba(0, 240, 255, 0.55); }
+  100% { transform: scale(1); }
+}
+
+.ui-pulse {
+  animation: uiPulseGlow 0.35s ease;
+}
