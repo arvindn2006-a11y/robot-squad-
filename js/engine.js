@@ -2229,6 +2229,9 @@ window.RobotSquad.Engine = (() => {
       window.RobotSquad.VFX.spawnMuzzleFlash(muzzleX, muzzleY, angle, unit.color || '#00f0ff');
     }
 
+    const weStyle = (!unit.isEnemy && window.RobotSquad.WeaponEffects)
+      ? window.RobotSquad.WeaponEffects.getStyle(unit.weaponStyle)
+      : { color: null, speedMult: 1, radiusBonus: 0 };
     const dmgWithCrit = (unit.critChance && Math.random() < unit.critChance) ? Math.round(unit.damage * 1.75) : unit.damage;
     if (unit.weaponType === 'scatter') {
       Audio.shotgun();
@@ -2236,11 +2239,11 @@ window.RobotSquad.Engine = (() => {
         const a = angle + i * 0.13;
         projectiles.push({
           x: muzzleX, y: muzzleY,
-          vx: Math.cos(a) * unit.projSpeed,
-          vy: Math.sin(a) * unit.projSpeed,
+          vx: Math.cos(a) * unit.projSpeed * weStyle.speedMult,
+          vy: Math.sin(a) * unit.projSpeed * weStyle.speedMult,
           damage: dmgWithCrit,
-          radius: 4,
-          color: unit.neonColorHex || unit.color,
+          radius: 4 + weStyle.radiusBonus,
+          color: weStyle.color || unit.neonColorHex || unit.color,
           rangeLeft: unit.projRange,
           isEnemy: false,
           pierce: 0
