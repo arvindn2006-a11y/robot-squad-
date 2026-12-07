@@ -739,11 +739,17 @@ window.RobotSquad.UI = (() => {
       <div style="grid-column:1/-1">Total Campaign Kills: <strong>${save.totalKills || res.kills}</strong> | Endless Mode Unlocked!</div>
       <div style="grid-column:1/-1">Squad: <strong>${(res.squadNames || []).join(', ')}</strong></div>
     ` : '';
+    const tel = window.RobotSquad.Telemetry ? window.RobotSquad.Telemetry.getSummary(res.time || 1) : null;
+    const telHtml = tel ? `
+      <div>Squad DPS: <strong class="neon-cyan">${tel.dps}</strong></div>
+      <div>Accuracy: <strong>${tel.accuracy}%</strong> (${tel.critsLanded} Crits)</div>
+    ` : '';
     document.getElementById('result-stats').innerHTML = `
       <div>Enemies Defeated: <strong>${res.kills}</strong></div>
       <div>Time: <strong>${mins}:${secs}</strong></div>
       <div>Coins Earned: <strong style="color:#ffd166">+${res.coins}</strong></div>
       <div>Materials: <strong style="color:#b565ff">+${res.mats}</strong></div>
+      ${telHtml}
       ${extraCampaign}
     `;
   }
