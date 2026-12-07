@@ -1067,3 +1067,66 @@ html, body {
   .squad-card { min-width: 82px; padding: 4px 6px; }
   .ability-dock { display: none; }
 }
+
+/* Mobile, Tablet, Laptop & PC Responsive Enhancements */
+#game-canvas,
+.joystick-zone {
+  touch-action: none;
+}
+
+.overlay-screen {
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.btn,
+.icon-btn,
+.level-card,
+.bot-card {
+  transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.btn:active,
+.icon-btn:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 1024px) {
+  .menu-card.wide-card {
+    width: min(96vw, 960px);
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .garage-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .menu-card {
+    padding: 16px 14px;
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .game-title {
+    font-size: clamp(28px, 8vw, 42px);
+  }
+  .hud-top {
+    gap: 6px;
+    padding: 6px;
+  }
+  .hud-panel {
+    padding: 6px 8px;
+  }
+  .joystick-base {
+    width: 96px;
+    height: 96px;
+  }
+  .touch-btn.touch-fire {
+    width: 68px;
+    height: 68px;
+  }
+  .touch-btn.touch-special {
+    width: 56px;
+    height: 56px;
+  }
+}
