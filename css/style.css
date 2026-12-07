@@ -1130,3 +1130,43 @@ html, body {
     height: 56px;
   }
 }
+
+/* Accessibility Focus Rings & Custom Scrollbars */
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.hud-btn:focus-visible,
+.mp-input:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.menu-card::-webkit-scrollbar,
+.social-list::-webkit-scrollbar,
+.chat-messages-box::-webkit-scrollbar {
+  width: 6px;
+}
+
+.menu-card::-webkit-scrollbar-thumb,
+.social-list::-webkit-scrollbar-thumb,
+.chat-messages-box::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.35);
+  border-radius: 999px;
+}
+
+/* Mobile Landscape Compact HUD */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-top {
+    padding: 4px 8px;
+  }
+  .hud-panel {
+    padding: 4px 8px;
+  }
+  #hud-minimap {
+    width: 96px;
+    height: 58px;
+  }
+  .joystick-base {
+    width: 82px;
+    height: 82px;
+  }
+}
