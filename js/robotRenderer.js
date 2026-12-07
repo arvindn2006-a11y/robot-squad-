@@ -162,6 +162,109 @@ window.RobotSquad.RobotRenderer = (() => {
     ctx.restore();
   }
 
+  function drawAssaultUnit(ctx, unit, r, pose, pal, hitFlash) {
+    const stroke = hitFlash ? '#ffffff' : pal.primary;
+    const glow = hitFlash ? '#ffffff' : pal.glow;
+
+    // Heavy hydraulic shoulder pauldrons
+    [-1, 1].forEach((side) => {
+      ctx.save();
+      ctx.translate(-pose.recoil * 0.25, side * r * 0.84);
+      ctx.fillStyle = '#181320';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.68, -r * 0.24);
+      ctx.lineTo(r * 0.48, -r * 0.28);
+      ctx.lineTo(r * 0.64, 0);
+      ctx.lineTo(r * 0.42, r * 0.28);
+      ctx.lineTo(-r * 0.68, r * 0.22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Cooling vent slits
+      ctx.strokeStyle = glow;
+      ctx.lineWidth = 1.3;
+      for (let v = -1; v <= 1; v++) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.35 + v * 5, -r * 0.12);
+        ctx.lineTo(-r * 0.22 + v * 5, r * 0.12);
+        ctx.stroke();
+      }
+      drawJoint(ctx, 0, 0, r * 0.16, stroke);
+      ctx.restore();
+    });
+
+    // Twin-barrel heavy plasma autocannon (right & left arm mounts)
+    ctx.save();
+    ctx.translate(-pose.recoil, 0);
+    ctx.fillStyle = '#242938';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(r * 0.28, -r * 0.62, r * 1.05, 5.5);
+    ctx.strokeRect(r * 0.28, -r * 0.62, r * 1.05, 5.5);
+    ctx.fillRect(r * 0.28, r * 0.62 - 5.5, r * 1.05, 5.5);
+    ctx.strokeRect(r * 0.28, r * 0.62 - 5.5, r * 1.05, 5.5);
+
+    // Glowing heat coils on barrels
+    ctx.fillStyle = glow;
+    ctx.fillRect(r * 0.72, -r * 0.60, r * 0.36, 3.2);
+    ctx.fillRect(r * 0.72, r * 0.60 - 3.2, r * 0.36, 3.2);
+
+    // Muzzle flash on attack
+    if (pose.recoil > 1.2) {
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(r * 1.4, -r * 0.59, 4.5, 0, Math.PI * 2);
+      ctx.arc(r * 1.4, r * 0.59, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Heavy angular combat chestplate
+    ctx.fillStyle = '#120f1a';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.84, 0);
+    ctx.lineTo(r * 0.42, -r * 0.74);
+    ctx.lineTo(-r * 0.62, -r * 0.62);
+    ctx.lineTo(-r * 0.82, 0);
+    ctx.lineTo(-r * 0.62, r * 0.62);
+    ctx.lineTo(r * 0.42, r * 0.74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Chest reactor core
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.globalAlpha = pose.reactorPulse;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(-r * 0.1, 0, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Aggressive V-shaped combat visor
+    ctx.save();
+    ctx.fillStyle = hitFlash ? '#ffffff' : glow;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.68, 0);
+    ctx.lineTo(r * 0.26, -r * 0.42);
+    ctx.lineTo(r * 0.12, -r * 0.24);
+    ctx.lineTo(r * 0.42, 0);
+    ctx.lineTo(r * 0.12, r * 0.24);
+    ctx.lineTo(r * 0.26, r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   return {
     SKIN_PALETTES,
     getPalette,
@@ -169,6 +272,7 @@ window.RobotSquad.RobotRenderer = (() => {
     computeAnimPose,
     drawJoint,
     drawArticulatedLegs,
-    drawThrusterPlume
+    drawThrusterPlume,
+    drawAssaultUnit
   };
 })();
