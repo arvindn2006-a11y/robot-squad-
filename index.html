@@ -701,14 +701,15 @@
         <p class="subtitle">Command elite combat units. Protect the Energy Core. Crush the rogue machine empire across 10 intense sectors.</p>
         <div class="title-stats" id="title-stats"></div>
         <div class="menu-buttons">
-          <button class="btn btn-primary btn-lg" id="btn-play">DEPLOY SQUAD</button>
+          <button class="btn btn-primary btn-lg" id="btn-play">START GAME</button>
+          <button class="btn btn-secondary" id="btn-hangar">ROBOT SELECTION</button>
+          <button class="btn btn-secondary" id="btn-level-select">LEVEL SELECTION</button>
+          <button class="btn btn-secondary" id="btn-garage">ROBOT GARAGE &amp; CUSTOMIZATION</button>
           <button class="btn btn-secondary" id="btn-endless">ENDLESS SURVIVAL MODE</button>
           <button class="btn btn-secondary" id="btn-bossrush">BOSS RUSH MODE</button>
           <button class="btn btn-secondary" id="btn-multiplayer">MULTIPLAYER ARENA (PvP)</button>
           <button class="btn btn-secondary" id="btn-social">SOCIAL HUB // FRIENDS &amp; CHAT <span id="social-badge-btn" class="notif-pill hidden">0</span></button>
-          <button class="btn btn-secondary" id="btn-garage">ROBOT GARAGE &amp; CUSTOMIZATION</button>
-          <button class="btn btn-secondary" id="btn-level-select">SELECT SECTOR (1–10)</button>
-          <button class="btn btn-secondary" id="btn-hangar">SQUAD HANGAR &amp; UPGRADES</button>
+          <button class="btn btn-secondary" id="btn-settings">SETTINGS &amp; SOUND CONTROLS</button>
           <button class="btn btn-ghost" id="btn-how-to">CONTROLS &amp; TACTICS</button>
           <button class="btn btn-ghost" id="replayBtn">↻ REPLAY BOOT INTRO</button>
         </div>
@@ -1104,7 +1105,43 @@
           <button class="btn btn-primary" id="btn-resume">RESUME MISSION</button>
           <button class="btn btn-secondary" id="btn-restart">RESTART SECTOR</button>
           <button class="btn btn-secondary" id="btn-pause-hangar">SQUAD HANGAR</button>
+          <button class="btn btn-secondary" id="btn-pause-settings">SETTINGS &amp; AUDIO</button>
           <button class="btn btn-ghost" id="btn-quit">ABORT TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SETTINGS & SOUND CONTROLS MODAL -->
+    <div id="screen-settings" class="screen overlay-screen hidden">
+      <div class="menu-card small-card">
+        <div class="card-header">
+          <div>
+            <div class="logo-tag">SYSTEM &amp; AUDIO</div>
+            <h2>SETTINGS</h2>
+          </div>
+          <button class="btn btn-ghost" id="btn-settings-back">BACK</button>
+        </div>
+        <div class="settings-list" style="display:flex;flex-direction:column;gap:12px;text-align:left;">
+          <label class="setting-row" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <span>Master Volume</span>
+            <input type="range" id="set-vol-master" min="0" max="100" value="85" />
+          </label>
+          <label class="setting-row" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <span>Music Volume</span>
+            <input type="range" id="set-vol-music" min="0" max="100" value="45" />
+          </label>
+          <label class="setting-row" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <span>SFX Volume</span>
+            <input type="range" id="set-vol-sfx" min="0" max="100" value="80" />
+          </label>
+          <label class="setting-row" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <span>Ambience Volume</span>
+            <input type="range" id="set-vol-ambience" min="0" max="100" value="35" />
+          </label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button class="btn btn-secondary" id="btn-settings-mute" style="flex:1;">MUTE ALL: OFF</button>
+            <button class="btn btn-secondary" id="btn-settings-touch" style="flex:1;">TOUCH CONTROLS: AUTO</button>
+          </div>
         </div>
       </div>
     </div>
