@@ -2161,7 +2161,14 @@ window.RobotSquad.Engine = (() => {
 
     state = 'playing';
     renderSquadHUD();
-    showBanner(`SECTOR ${currentLevel.id}: ${currentLevel.name.toUpperCase()}`, 2600);
+    Audio.levelStart();
+    if (window.RobotSquad.Tutorial) {
+      window.RobotSquad.Tutorial.reset();
+      const brief = window.RobotSquad.Tutorial.getBriefing(currentLevel.id);
+      showBanner(brief ? `${brief.code} — ${brief.objective}` : `SECTOR ${currentLevel.id}: ${currentLevel.name.toUpperCase()}`, 3000);
+    } else {
+      showBanner(`SECTOR ${currentLevel.id}: ${currentLevel.name.toUpperCase()}`, 2600);
+    }
 
     if (!rafId) {
       lastTime = performance.now();
@@ -6320,13 +6327,17 @@ window.RobotSquad.Engine = (() => {
 
     // Projectiles
     projectiles.forEach((p) => {
-      ctx.fillStyle = p.color;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
+      if (window.RobotSquad.ProjectileRenderer) {
+        window.RobotSquad.ProjectileRenderer.drawProjectile(ctx, p);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
     });
 
     // Particles
