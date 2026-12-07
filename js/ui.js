@@ -53,10 +53,13 @@ window.RobotSquad.UI = (() => {
 
   function renderTitleStats() {
     const save = SaveManager.get();
-    const totalStars = Object.values(save.stars).reduce((a, b) => a + b, 0);
+    const prog = window.RobotSquad.CampaignProgress
+      ? window.RobotSquad.CampaignProgress.summarize(save, LEVELS.length)
+      : null;
+    const totalStars = prog ? prog.totalStars : Object.values(save.stars).reduce((a, b) => a + b, 0);
     const ngTag = save.newGamePlusUnlocked ? `<button class="icon-btn ${save.newGamePlusActive ? 'active' : ''}" id="btn-ng-toggle">NG+ ${save.newGamePlusActive ? 'ON' : 'OFF'}</button>` : '';
     document.getElementById('title-stats').innerHTML = `
-      <span class="stat-pill">Sector ${save.unlockedLevel} / ${LEVELS.length}</span>
+      <span class="stat-pill">Sector ${save.unlockedLevel} / ${LEVELS.length}${prog ? ` (${prog.pct}%)` : ''}</span>
       <span class="stat-pill">★ ${totalStars} / ${LEVELS.length * 3}</span>
       <span class="stat-pill">${save.coins} Coins</span>
       <span class="stat-pill">${save.materials} Materials</span>
@@ -1156,6 +1159,14 @@ window.RobotSquad.UI = (() => {
   document.getElementById('touch-btn-switch').addEventListener('touchstart', (e) => {
     e.preventDefault();
     Engine.cycleUnit();
+  });
+  document.getElementById('touch-btn-rally').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    Engine.rallySquad();
+  });
+  document.getElementById('touch-btn-form').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    Engine.cycleFormation();
   });
 
   // Init title screen
