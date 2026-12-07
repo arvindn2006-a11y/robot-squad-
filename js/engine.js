@@ -2299,6 +2299,9 @@ window.RobotSquad.Engine = (() => {
     unit.specialCd = unit.specialCooldown;
     if (window.RobotSquad.Telemetry) window.RobotSquad.Telemetry.recordSpecial();
     if (window.RobotSquad.Tutorial) window.RobotSquad.Tutorial.mark('special');
+    if (window.RobotSquad.SquadVoiceLines) {
+      addFloatText(unit.x, unit.y - 38, window.RobotSquad.SquadVoiceLines.getCallout(unit.id), unit.color || '#00f0ff');
+    }
     const angle = unit.angle;
 
     if (unit.id === 'commander') {
@@ -3311,6 +3314,10 @@ window.RobotSquad.Engine = (() => {
         Audio.explosion();
         cam.shake = Math.max(cam.shake, e.isBoss ? 12 : 3);
         kills++;
+        if (window.RobotSquad.CombatFeedback) {
+          const streak = window.RobotSquad.CombatFeedback.getStreakBanner(kills);
+          if (streak && kills % 3 === 0) showBanner(streak.label, 1400);
+        }
         runCoins += e.coins;
         runMats += e.mats;
         const activeUnit = squad[activeIdx];
