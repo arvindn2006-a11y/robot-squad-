@@ -86,6 +86,7 @@ window.RobotSquad.UI = (() => {
     filterBar.style.cssText = 'grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px;';
     [
       { id: 'all', label: 'ALL (1–50)' },
+      { id: '1-4', label: 'CORE MISSION (1–4)' },
       { id: '1-10', label: 'CH 1–2 (1–10)' },
       { id: '11-20', label: 'CH 3–4 (11–20)' },
       { id: '21-30', label: 'CH 5–6 (21–30)' },
