@@ -1024,6 +1024,15 @@
             <div class="garage-preview-box">
               <canvas id="garage-preview-canvas" width="220" height="220"></canvas>
               <div id="garage-bot-title" class="neon-cyan" style="font-weight:800;font-size:16px;margin-top:6px;">COMMANDER</div>
+              <div id="garage-anim-bar" class="garage-anim-bar" style="display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-top:6px;">
+                <button class="icon-btn active" data-anim="walk">WALK</button>
+                <button class="icon-btn" data-anim="idle">IDLE</button>
+                <button class="icon-btn" data-anim="run">RUN</button>
+                <button class="icon-btn" data-anim="attack">ATK</button>
+                <button class="icon-btn" data-anim="damage">DMG</button>
+                <button class="icon-btn" data-anim="victory">WIN</button>
+                <button class="icon-btn" data-anim="defeat">KO</button>
+              </div>
               <button class="btn btn-secondary" id="btn-set-fav" style="margin-top:8px;width:100%;font-size:12px;">SET AS FAVOURITE</button>
             </div>
             <div id="garage-bot-tabs" class="garage-bot-tabs"></div>
@@ -1104,6 +1113,7 @@
       <div class="menu-card small-card">
         <div id="result-tag" class="logo-tag">SECTOR CLEARED</div>
         <h2 id="result-title" class="neon-cyan">VICTORY</h2>
+        <canvas id="result-squad-canvas" width="320" height="86" style="display:block;margin:8px auto 4px;max-width:100%;"></canvas>
         <div id="result-stars" class="result-stars"></div>
         <div id="result-stats" class="result-stats"></div>
         <div class="menu-buttons">
