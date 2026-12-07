@@ -171,6 +171,76 @@ window.RobotSquad.EnemyRenderer = (() => {
     ctx.restore();
   }
 
+  function drawTurret(ctx, unit, r, col, glow) {
+    // Anchored octagonal base
+    ctx.fillStyle = '#1e1b2e';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const px = Math.cos(a) * r * 0.9;
+      const py = Math.sin(a) * r * 0.9;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Twin rotating barrels
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(r * 0.1, -6, r * 1.15, 4);
+    ctx.fillRect(r * 0.1, 2, r * 1.15, 4);
+
+    // Sensor dome
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawHeavyMech(ctx, unit, r, col, glow, pose) {
+    const recoil = pose ? pose.recoil : 0;
+    // Heavy armored treads
+    [-1, 1].forEach((side) => {
+      ctx.fillStyle = '#1a1423';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.85, side * r * 0.7 - r * 0.2, r * 1.6, r * 0.42, 4);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Dual siege cannons
+    ctx.fillStyle = '#273244';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(r * 0.25 - recoil, -r * 0.62, r * 1.05, 6);
+    ctx.fillRect(r * 0.25 - recoil, r * 0.62 - 6, r * 1.05, 6);
+
+    // Massive hexagonal juggernaut hull
+    ctx.fillStyle = '#120d1a';
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const px = Math.cos(a) * r * 0.85;
+      const py = Math.sin(a) * r * 0.85;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing furnace visor
+    ctx.fillStyle = glow;
+    ctx.fillRect(r * 0.2, -r * 0.38, r * 0.34, r * 0.76);
+  }
+
   function classifyEnemy(unit) {
     if (unit.isBoss) return 'boss';
     const id = unit.id || '';
@@ -192,6 +262,8 @@ window.RobotSquad.EnemyRenderer = (() => {
     if (kind === 'scout') return drawScout(ctx, unit, r, col, glow);
     if (kind === 'sniper') return drawSniper(ctx, unit, r, col, glow, t);
     if (kind === 'bomber') return drawBomber(ctx, unit, r, col, glow, t);
+    if (kind === 'turret') return drawTurret(ctx, unit, r, col, glow);
+    if (kind === 'heavy') return drawHeavyMech(ctx, unit, r, col, glow, pose);
     if (kind === 'trooper') return drawTrooper(ctx, unit, r, col, glow, pose);
     return drawTrooper(ctx, unit, r, col, glow, pose);
   }
@@ -203,6 +275,8 @@ window.RobotSquad.EnemyRenderer = (() => {
     drawTrooper,
     drawSniper,
     drawBomber,
+    drawTurret,
+    drawHeavyMech,
     drawEnemy
   };
 })();
