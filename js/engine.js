@@ -220,6 +220,7 @@ window.RobotSquad.Engine = (() => {
     pickups = [];
     particles = [];
     if (window.RobotSquad.VFX) window.RobotSquad.VFX.clear();
+    if (window.RobotSquad.Telemetry) window.RobotSquad.Telemetry.reset();
     floatTexts = [];
     structures = [];
     movingLasers = [];
@@ -2213,6 +2214,10 @@ window.RobotSquad.Engine = (() => {
     }
     unit.fireCd = unit.fireRate;
     unit.attackAnimTimer = 0.16;
+    if (!unit.isEnemy) {
+      if (window.RobotSquad.Telemetry) window.RobotSquad.Telemetry.recordShot();
+      if (window.RobotSquad.Tutorial) window.RobotSquad.Tutorial.mark('fired');
+    }
     const muzzleX = unit.x + Math.cos(angle) * (unit.radius + 8);
     const muzzleY = unit.y + Math.sin(angle) * (unit.radius + 8);
     if (window.RobotSquad.VFX && !unit.isEnemy) {
@@ -2284,6 +2289,8 @@ window.RobotSquad.Engine = (() => {
     if (!unit || unit.dead || unit.specialCd > 0 || unit.energy < unit.specialCost) return;
     unit.energy -= unit.specialCost;
     unit.specialCd = unit.specialCooldown;
+    if (window.RobotSquad.Telemetry) window.RobotSquad.Telemetry.recordSpecial();
+    if (window.RobotSquad.Tutorial) window.RobotSquad.Tutorial.mark('special');
     const angle = unit.angle;
 
     if (unit.id === 'commander') {
@@ -2468,13 +2475,14 @@ window.RobotSquad.Engine = (() => {
     u.x = Math.max(u.radius + 10, Math.min(worldW - u.radius - 10, u.x + Math.cos(a) * 115));
     u.y = Math.max(u.radius + 10, Math.min(worldH - u.radius - 10, u.y + Math.sin(a) * 115));
     explode(u.x, u.y, '#00f0ff', 10, 140);
-    Audio.switchBot();
+    Audio.dash();
     addFloatText(u.x, u.y - 22, 'DASH!', '#00f0ff');
   }
 
   function switchUnit(idx) {
     if (idx < 0 || idx >= squad.length || squad[idx].dead) return;
     activeIdx = idx;
+    if (window.RobotSquad.Tutorial) window.RobotSquad.Tutorial.mark('switched');
     Audio.switchBot();
     renderSquadHUD();
   }
@@ -4897,6 +4905,9 @@ window.RobotSquad.Engine = (() => {
           grantAchievement('God Machine Slayer (50/50)');
         }
       }
+      if (window.RobotSquad.AchievementEngine) {
+        window.RobotSquad.AchievementEngine.evaluate(save);
+      }
       SaveManager.save();
     } else {
       const save = SaveManager.get();
@@ -4907,6 +4918,9 @@ window.RobotSquad.Engine = (() => {
         save.endlessBestWave = Math.max(save.endlessBestWave || 0, waveIndex + 1);
         save.endlessBestScore = Math.max(save.endlessBestScore || 0, endlessScore);
         if (endlessScore >= 5000) grantAchievement('Endless Champion');
+      }
+      if (window.RobotSquad.AchievementEngine) {
+        window.RobotSquad.AchievementEngine.evaluate(save);
       }
       SaveManager.save();
     }
