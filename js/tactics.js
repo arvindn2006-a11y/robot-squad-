@@ -1,0 +1,60 @@
+window.RobotSquad = window.RobotSquad || {};
+
+/**
+ * Squad Tactics, Formations & AI Target Prioritization
+ */
+window.RobotSquad.Tactics = (() => {
+  const FORMATIONS = ['circle', 'wedge', 'line', 'echelon', 'guard'];
+
+  function cycleFormation(current) {
+    const idx = FORMATIONS.indexOf(current);
+    return FORMATIONS[(idx + 1) % FORMATIONS.length];
+  }
+
+  function getFormationSlot(leader, slotIdx, totalSlots, mode = 'circle', core = null, worldW = 2000, worldH = 1400) {
+    if (!leader) return { x: worldW * 0.5, y: worldH * 0.5 };
+    const anchor = (mode === 'guard' && core) ? core : leader;
+    const facing = leader.angle || 0;
+    const count = Math.max(1, totalSlots);
+    let ox = 0;
+    let oy = 0;
+
+    if (mode === 'wedge') {
+      const rank = Math.floor(slotIdx / 2) + 1;
+      const side = slotIdx % 2 === 0 ? -1 : 1;
+      const backX = -Math.cos(facing) * rank * 58;
+      const backY = -Math.sin(facing) * rank * 58;
+      const perpX = -Math.sin(facing) * side * rank * 48;
+      const perpY = Math.cos(facing) * side * rank * 48;
+      ox = backX + perpX;
+      oy = backY + perpY;
+    } else if (mode === 'line') {
+      const offsetIndex = slotIdx - (count - 1) / 2;
+      ox = -Math.sin(facing) * offsetIndex * 64;
+      oy = Math.cos(facing) * offsetIndex * 64;
+    } else if (mode === 'echelon') {
+      const step = slotIdx + 1;
+      ox = -Math.cos(facing) * step * 44 - Math.sin(facing) * step * 42;
+      oy = -Math.sin(facing) * step * 44 + Math.cos(facing) * step * 42;
+    } else if (mode === 'guard' && core) {
+      const a = (slotIdx / count) * Math.PI * 2;
+      ox = Math.cos(a) * 115;
+      oy = Math.sin(a) * 115;
+    } else {
+      const a = (slotIdx / count) * Math.PI * 2 + facing;
+      ox = Math.cos(a) * 76;
+      oy = Math.sin(a) * 76;
+    }
+
+    return {
+      x: Math.max(48, Math.min(worldW - 48, anchor.x + ox)),
+      y: Math.max(48, Math.min(worldH - 48, anchor.y + oy))
+    };
+  }
+
+  return {
+    FORMATIONS,
+    cycleFormation,
+    getFormationSlot
+  };
+})();
