@@ -265,6 +265,97 @@ window.RobotSquad.RobotRenderer = (() => {
     ctx.restore();
   }
 
+  function drawDefenseUnit(ctx, unit, r, pose, pal, hitFlash) {
+    const stroke = hitFlash ? '#ffffff' : pal.primary;
+    const glow = hitFlash ? '#ffffff' : pal.glow;
+
+    // Interlocking reactive shoulder bulwarks
+    [-1, 1].forEach((side) => {
+      ctx.save();
+      ctx.translate(0, side * r * 0.88);
+      ctx.fillStyle = '#0f1c2e';
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-r * 0.65, -r * 0.25, r * 1.25, r * 0.5, 5);
+      ctx.fill();
+      ctx.stroke();
+      drawJoint(ctx, -r * 0.1, 0, r * 0.15, glow);
+      ctx.restore();
+    });
+
+    // Right-arm heavy scatter projector
+    ctx.save();
+    ctx.translate(-pose.recoil, r * 0.54);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(r * 0.15, -4, r * 0.9, 8);
+    ctx.strokeRect(r * 0.15, -4, r * 0.9, 8);
+    ctx.fillStyle = glow;
+    ctx.fillRect(r * 0.88, -2.5, 4, 5);
+    ctx.restore();
+
+    // Left-arm energy shield emitter & projected arc barrier
+    ctx.save();
+    ctx.translate(pose.armRaise * 4, -r * 0.54);
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.6;
+    ctx.fillRect(r * 0.1, -4, r * 0.65, 8);
+    ctx.strokeRect(r * 0.1, -4, r * 0.65, 8);
+    ctx.restore();
+
+    // Front projected hexagonal energy shield
+    ctx.save();
+    ctx.strokeStyle = glow;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(r * 0.12, 0, r * 1.12, -0.82, 0.82);
+    ctx.stroke();
+    ctx.restore();
+
+    // Broad hexagonal bulwark chassis
+    ctx.fillStyle = '#0b1628';
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const px = Math.cos(a) * r * 0.88;
+      const py = Math.sin(a) * r * 0.88;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Aegis core reactor
+    ctx.save();
+    ctx.fillStyle = glow;
+    ctx.globalAlpha = pose.reactorPulse;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(-r * 0.08, 0, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Tactical horizontal visor strip
+    ctx.save();
+    ctx.fillStyle = hitFlash ? '#ffffff' : glow;
+    ctx.shadowColor = glow;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.roundRect(r * 0.24, -r * 0.36, r * 0.28, r * 0.72, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+
   return {
     SKIN_PALETTES,
     getPalette,
@@ -273,6 +364,7 @@ window.RobotSquad.RobotRenderer = (() => {
     drawJoint,
     drawArticulatedLegs,
     drawThrusterPlume,
-    drawAssaultUnit
+    drawAssaultUnit,
+    drawDefenseUnit
   };
 })();
