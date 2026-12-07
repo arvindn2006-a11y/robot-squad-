@@ -2181,9 +2181,13 @@ window.RobotSquad.Engine = (() => {
   function loop(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
+    if (window.RobotSquad.PerformanceMonitor) {
+      window.RobotSquad.PerformanceMonitor.recordFrame(dt);
+    }
 
     if (state === 'playing') {
       update(dt);
+      if (window.RobotSquad.Soundscape) window.RobotSquad.Soundscape.sync(state, enemies);
     }
     render();
     rafId = requestAnimationFrame(loop);
@@ -6392,7 +6396,7 @@ window.RobotSquad.Engine = (() => {
           worldW, worldH, obstacles, squad, activeIdx, enemies, core, escapeZone
         });
       }
-      window.RobotSquad.HudManager.updateTelemetry(formationMode, combo);
+      window.RobotSquad.HudManager.updateTelemetry(formationMode, combo, squad);
     }
 
     // Level 8 Red Emergency Lighting during self-destruct
